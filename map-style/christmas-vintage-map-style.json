@@ -209,6 +209,12 @@
       }
     },
     {
+      "id": "political.country",
+      "label": {
+        "visible": false
+      }
+    },
+    {
       "id": "political.city",
       "label": {
         "textFillColor": "#B3212A",
