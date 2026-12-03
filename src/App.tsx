@@ -136,7 +136,7 @@ export default function App() {
       <main className="stage">
         {/* main 자체는 랜드마크로 남기고, 인트로가 떠 있는 동안 그 안의 내용만 막는다 */}
         <div className="stage__body" inert={intro === 'show'}>
-          <APIProvider apiKey={API_KEY} language="ko" region="KR" libraries={['marker', 'places']}>
+          <APIProvider apiKey={API_KEY} language="ko" region="KR" libraries={['marker']}>
             <XmasMap
               curated={curatedPlaces}
               ambient={ambientPlaces}

@@ -410,7 +410,8 @@ function AmbientLayer({ places, dismissKey }: { places: AmbientPlace[]; dismissK
       if (openKey === p.id) return close();
       const { card, mine } = showCard(p.id, p, el);
       try {
-        const id = await resolvePlaceId(p);
+        // Places 라이브러리(장소 카드 요소 포함)는 첫 화면에 필요 없어서, 카드를 처음 열 때 받는다
+        const [id] = await Promise.all([resolvePlaceId(p), google.maps.importLibrary('places')]);
         if (mine !== token) return;
         if (id) card.show(id);
         else card.fail('Google 지도에서 이 장소를 찾지 못했어요.');
