@@ -14,4 +14,6 @@ export const curatedPlaces = data.curatedPlaces as CuratedPlace[];
 export const ambientPlaces = data.ambientPlaces as AmbientPlace[];
 
 export const HOME_VIEW = { center: { lat: 37.545, lng: 127.02 }, zoom: 11.4, zoomMobile: 10.4 };
+/** 지도를 움직일 수 있는 범위: 한반도와 그 주변(중국 동부 해안, 일본 규슈·혼슈 서쪽 일부) */
+export const MAP_BOUNDS = { south: 31.5, west: 121.5, north: 40.5, east: 134 };
 export const SPOT_ZOOM = 15.5;

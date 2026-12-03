@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedMarker, Map as GoogleMap, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { MarkerClusterer, SuperClusterAlgorithm } from '@googlemaps/markerclusterer';
-import { COLOR_SCHEME, HOME_VIEW, MAP_ID, SPOT_ZOOM } from '../config';
+import { COLOR_SCHEME, HOME_VIEW, MAP_BOUNDS, MAP_ID, SPOT_ZOOM } from '../config';
 import { cancelFly, flyTo } from '../lib/flyTo';
 import { detailShiftX, isMobile, isModalOpen } from '../lib/viewport';
 import type { AmbientPlace, CuratedPlace } from '../types';
@@ -30,7 +30,8 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
       colorScheme={COLOR_SCHEME}
       defaultCenter={HOME_VIEW.center}
       defaultZoom={isMobile() ? HOME_VIEW.zoomMobile : HOME_VIEW.zoom}
-      minZoom={6}
+      minZoom={isMobile() ? 6 : 7}
+      restriction={MAP_RESTRICTION}
       gestureHandling="greedy"
       disableDefaultUI
       clickableIcons={false}
@@ -42,6 +43,9 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
     </GoogleMap>
   );
 }
+
+// 범위 밖으로는 끌거나 축소할 수 없다. 화면이 범위보다 넓으면 범위 전체가 보이는 데서 축소가 멈춘다.
+const MAP_RESTRICTION = { latLngBounds: MAP_BOUNDS, strictBounds: false };
 
 const NO_SHIFT = { x: 0, y: 0 };
 const PIN_MIN_GAP = 58; // 마커끼리 이만큼(px)은 떨어져 보이게
