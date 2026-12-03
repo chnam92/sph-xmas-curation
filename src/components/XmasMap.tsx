@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedMarker, Map as GoogleMap, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { MarkerClusterer, SuperClusterAlgorithm } from '@googlemaps/markerclusterer';
-import { COLOR_SCHEME, HOME_VIEW, MAP_BOUNDS, MAP_ID, SPOT_ZOOM } from '../config';
+import { COLOR_SCHEME, MAP_BOUNDS, MAP_ID, SPOT_ZOOM } from '../config';
 import { cancelFly, flyTo } from '../lib/flyTo';
+import { homeCamera, initialHomeCamera } from '../lib/homeView';
 import { detailShiftX, isMobile, isModalOpen } from '../lib/viewport';
 import type { AmbientPlace, CuratedPlace } from '../types';
 import { AMBIENT_SVG, MarkerIcon } from './MarkerIcons';
+import { SantaSleigh } from './SantaSleigh';
 
 export interface FlyRequest {
   /** null 이면 전체 보기로 복귀 */
@@ -24,13 +26,17 @@ interface Props {
 }
 
 export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: Props) {
+  // 첫 화면은 대한민국 전체가 한눈에 들어오게 맞춘다
+  const home = useMemo(initialHomeCamera, []);
   return (
     <GoogleMap
       mapId={MAP_ID}
       colorScheme={COLOR_SCHEME}
-      defaultCenter={HOME_VIEW.center}
-      defaultZoom={isMobile() ? HOME_VIEW.zoomMobile : HOME_VIEW.zoom}
-      minZoom={isMobile() ? 6 : 7}
+      defaultCenter={home.center}
+      defaultZoom={home.zoom}
+      minZoom={Math.max(4, Math.floor(home.zoom) - 1)}
+      // 대한민국 전체를 화면에 꼭 맞추려면 7.24 같은 소수 줌이 필요하다 (래스터 지도에서는 무시된다)
+      isFractionalZoomEnabled
       restriction={MAP_RESTRICTION}
       gestureHandling="greedy"
       disableDefaultUI
@@ -38,6 +44,7 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
       className="map"
     >
       <Camera curated={curated} fly={fly} />
+      <SantaSleigh homeZoom={home.zoom} />
       <AmbientLayer places={ambient} dismissKey={fly?.nonce ?? 0} />
       <CuratedLayer places={curated} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
     </GoogleMap>
@@ -110,11 +117,14 @@ function CuratedLayer({
 }) {
   const map = useMap();
   // 이동 애니메이션 중 매 프레임 다시 그리지 않도록 줌을 0.25 단위로 끊어 쓴다
-  const [zoom, setZoom] = useState(isMobile() ? HOME_VIEW.zoomMobile : HOME_VIEW.zoom);
+  const [zoom, setZoom] = useState(() => initialHomeCamera().zoom);
 
   useEffect(() => {
     if (!map) return;
-    const read = () => setZoom(Math.round((map.getZoom() ?? HOME_VIEW.zoom) * 4) / 4);
+    const read = () => {
+      const z = map.getZoom();
+      if (z != null) setZoom(Math.round(z * 4) / 4);
+    };
     read();
     const l = map.addListener('zoom_changed', read);
     return () => l.remove();
@@ -160,7 +170,9 @@ function Camera({ curated, fly }: { curated: CuratedPlace[]; fly: FlyRequest | n
   useEffect(() => {
     if (!map || !fly) return;
     if (fly.id === null) {
-      flyTo(map, HOME_VIEW.center, isMobile() ? HOME_VIEW.zoomMobile : HOME_VIEW.zoom, fly.offset);
+      const div = map.getDiv();
+      const home = homeCamera(div.offsetWidth, div.offsetHeight, fly.offset);
+      flyTo(map, home.center, home.zoom);
       return;
     }
     const p = curated.find((c) => c.id === fly.id);

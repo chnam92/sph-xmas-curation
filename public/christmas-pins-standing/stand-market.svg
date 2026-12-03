@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 244" width="400" height="488"><defs>
+<filter id="roughlite" x="-10%" y="-10%" width="120%" height="120%">
+  <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="4" result="wob"/>
+  <feDisplacementMap in="SourceGraphic" in2="wob" scale="3.5" xChannelSelector="R" yChannelSelector="G" result="shape"/>
+  <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11" result="grain"/>
+  <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 14 -2.6" result="specks"/>
+  <feComposite in="shape" in2="specks" operator="in"/>
+</filter>
+</defs><g filter="url(#roughlite)"><ellipse cx="100" cy="229" rx="62" ry="9" fill="#1F5A3C" opacity="0.28"/><g fill="#FFF7E6" stroke="#FFF7E6" stroke-width="17" stroke-linejoin="round" stroke-linecap="round">
+<rect x="38" y="98" width="124" height="122" rx="4"/>
+<path d="M18,108 L100,48 L182,108 Z"/>
+<path d="M100,46 C90,30 70,30 72,42 C74,52 90,50 100,46 Z"/>
+<path d="M100,46 C110,30 130,30 128,42 C126,52 110,50 100,46 Z"/>
+</g><g stroke="#1F5A3C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<!-- 오두막 몸체 -->
+<rect x="38" y="98" width="124" height="122" rx="4" fill="#D9A066"/>
+<!-- 가게 안쪽 -->
+<rect x="50" y="128" width="100" height="40" fill="#7A4A2A" stroke-width="4"/>
+<!-- 따뜻한 음료 두 잔과 쿠키 병 -->
+<rect x="58" y="146" width="16" height="18" rx="3" fill="#D0453A" stroke-width="3.5"/>
+<path d="M74,151 C81,151 81,160 74,160" fill="none" stroke-width="3"/>
+<path d="M61,146 C59,143 63,141 61,138 M69,146 C67,143 71,141 69,138" fill="none" stroke="#FFF7E6" stroke-width="2.5"/>
+<rect x="122" y="146" width="16" height="18" rx="3" fill="#2E7D4F" stroke-width="3.5"/>
+<path d="M138,151 C145,151 145,160 138,160" fill="none" stroke-width="3"/>
+<rect x="90" y="145" width="22" height="19" rx="4" fill="#FFF7E6" stroke-width="3.5"/>
+<rect x="88" y="141" width="26" height="6" rx="2" fill="#E3B04B" stroke-width="3"/>
+<circle cx="97" cy="153" r="3" fill="#B5793F" stroke="none"/>
+<circle cx="105" cy="157" r="3" fill="#B5793F" stroke="none"/>
+<!-- 줄무늬 차양 -->
+<path d="M44,124 h19 v6 a9.5,9.5 0 0 1 -19,0 Z" fill="#D0453A" stroke-width="3.5"/>
+<path d="M63,124 h19 v6 a9.5,9.5 0 0 1 -19,0 Z" fill="#FFF7E6" stroke-width="3.5"/>
+<path d="M82,124 h18 v6 a9,9 0 0 1 -18,0 Z" fill="#D0453A" stroke-width="3.5"/>
+<path d="M100,124 h18 v6 a9,9 0 0 1 -18,0 Z" fill="#FFF7E6" stroke-width="3.5"/>
+<path d="M118,124 h19 v6 a9.5,9.5 0 0 1 -19,0 Z" fill="#D0453A" stroke-width="3.5"/>
+<path d="M137,124 h19 v6 a9.5,9.5 0 0 1 -19,0 Z" fill="#FFF7E6" stroke-width="3.5"/>
+<!-- 판매대 -->
+<rect x="42" y="166" width="116" height="12" rx="3" fill="#EDBE80"/>
+<!-- 아래 판자와 리스 -->
+<path d="M44,196 H80 M120,196 H156" fill="none" stroke-width="3.5"/>
+<circle cx="100" cy="199" r="12" fill="none" stroke="#2E7D4F" stroke-width="7"/>
+<circle cx="100" cy="199" r="12" fill="none" stroke-width="2"/>
+<path d="M100,210 L94,218 M100,210 L106,218" fill="none" stroke="#D0453A" stroke-width="4"/>
+<circle cx="100" cy="210" r="3.5" fill="#D0453A" stroke-width="2"/>
+<!-- 지붕과 눈 -->
+<path d="M18,108 L100,48 L182,108 Z" fill="#2E7D4F"/>
+<path d="M100,50 L142,80 C134,88 126,80 120,86 C112,92 106,82 100,88 C94,82 88,92 80,86 C74,80 66,88 58,80 Z" fill="#FFF7E6" stroke-width="3.5"/>
+<!-- 처마 가랜드와 전구 -->
+<path d="M24,108 C52,118 74,118 100,110 C126,118 148,118 176,108" fill="none" stroke="#2E7D4F" stroke-width="8"/>
+<circle cx="40" cy="114" r="4" fill="#E3B04B" stroke-width="2"/>
+<circle cx="62" cy="117" r="4" fill="#D0453A" stroke-width="2"/>
+<circle cx="84" cy="115" r="4" fill="#FFF7E6" stroke-width="2"/>
+<circle cx="116" cy="115" r="4" fill="#E3B04B" stroke-width="2"/>
+<circle cx="138" cy="117" r="4" fill="#D0453A" stroke-width="2"/>
+<circle cx="160" cy="114" r="4" fill="#FFF7E6" stroke-width="2"/>
+<!-- 지붕 꼭대기 리본 -->
+<path d="M100,46 C90,30 70,30 72,42 C74,52 90,50 100,46 Z" fill="#D0453A" stroke-width="4"/>
+<path d="M100,46 C110,30 130,30 128,42 C126,52 110,50 100,46 Z" fill="#D0453A" stroke-width="4"/>
+<circle cx="100" cy="46" r="7" fill="#D0453A" stroke-width="4"/>
+</g></g></svg>

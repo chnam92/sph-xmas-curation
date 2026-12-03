@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 
 const file = new URL('../src/data/places.json', import.meta.url);
-const ICONS = ['tree', 'gift', 'santa', 'snowman', 'reindeer'];
+const ICONS = ['tree', 'gift', 'santa', 'snowman', 'reindeer', 'market'];
 // 대한민국 범위 (제주 ~ 강원, 서해 ~ 독도)
 const LAT = [33, 39];
 const LNG = [124, 132];

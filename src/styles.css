@@ -234,6 +234,36 @@ picture {
   box-shadow: 0 0 0 3px rgba(200, 50, 59, 0.2);
 }
 
+/* 배경 음악: 켜져 있으면 막대 세 개가 박자에 맞춰 움직인다 */
+.chip__eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+.chip__eq i {
+  width: 2.5px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--ink-soft);
+  opacity: 0.55;
+}
+.chip[aria-pressed='true'] .chip__eq i {
+  background: var(--berry);
+  opacity: 1;
+  animation: chip-eq 0.77s ease-in-out infinite alternate;
+}
+.chip[aria-pressed='true'] .chip__eq i:nth-child(2) {
+  animation-delay: -0.4s;
+}
+.chip[aria-pressed='true'] .chip__eq i:nth-child(3) {
+  animation-delay: -0.2s;
+}
+@keyframes chip-eq {
+  from { height: 3px; }
+  to { height: 11px; }
+}
+
 .chip--cta {
   background: var(--berry);
   border-color: transparent;
@@ -1424,8 +1454,101 @@ picture {
   from { opacity: 0; transform: translateY(8px); }
 }
 
+/* ───────── 산타 썰매 (전체 보기에서만 날아다닌다) ───────── */
+.sleigh-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+.sleigh-layer.is-hidden {
+  opacity: 0;
+}
+.sleigh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 168px;
+  will-change: transform;
+}
+.sleigh__flip.is-turning svg {
+  animation: sleigh-turn 0.35s ease-out, sleigh-bob 1.4s ease-in-out 0.35s infinite alternate;
+}
+@keyframes sleigh-turn {
+  from { transform: scale(0.82); }
+  60% { transform: scale(1.06); }
+  to { transform: scale(1); }
+}
+.sleigh svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 8px 6px rgba(8, 40, 24, 0.35));
+  animation: sleigh-bob 1.4s ease-in-out infinite alternate;
+}
+.sleigh .sl-deer {
+  animation: sleigh-bob 0.7s ease-in-out infinite alternate;
+}
+.sleigh .sl-leg path {
+  fill: none;
+  stroke: #5e3b1e;
+  stroke-width: 3.2;
+}
+.sleigh .sl-leg {
+  transform-box: fill-box;
+  transform-origin: 0 0;
+  animation: sleigh-gallop 0.35s ease-in-out infinite alternate;
+}
+.sleigh .sl-leg--b {
+  transform-origin: 100% 0;
+  animation-direction: alternate-reverse;
+}
+.sleigh .sl-glow {
+  opacity: 0.45;
+  animation: sleigh-glow 0.9s ease-in-out infinite alternate;
+}
+.sleigh-spark {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  will-change: transform, opacity;
+}
+.sleigh-spark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ffe39a;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 3px rgba(255, 220, 140, 0.9));
+  animation: sleigh-twinkle 0.9s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0s);
+}
+@keyframes sleigh-bob {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(2px); }
+}
+@keyframes sleigh-gallop {
+  from { transform: rotate(-16deg); }
+  to { transform: rotate(16deg); }
+}
+@keyframes sleigh-glow {
+  from { opacity: 0.25; }
+  to { opacity: 0.7; }
+}
+@keyframes sleigh-twinkle {
+  from { transform: scale(0.6) rotate(0deg); }
+  to { transform: scale(1.1) rotate(45deg); }
+}
+
 /* ───────── 모바일 ───────── */
 @media (max-width: 760px) {
+  .sleigh {
+    width: 118px;
+  }
   .topbar {
     padding: 12px 14px;
     flex-direction: column;
@@ -1464,6 +1587,16 @@ picture {
     height: 32px;
     padding: 0 11px;
     font-size: 12.5px;
+  }
+
+  /* 좁은 화면에서는 음악 버튼을 아이콘만 남겨 한 줄에 들어가게 한다 */
+  .chip--music {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .chip--music .chip__label {
+    display: none;
   }
 
   /* 지도 아래에 상자 뚜껑 높이만큼 자리를 남긴다 */

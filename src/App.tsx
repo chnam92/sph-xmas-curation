@@ -8,6 +8,7 @@ import { detailShiftX, isMobile, measure } from './lib/viewport';
 import { DetailPanel } from './components/DetailPanel';
 import { Snowfall } from './components/Snowfall';
 import { CtaModal, Intro } from './components/Overlays';
+import { useBgm } from './lib/useBgm';
 
 const initialPlaceId = () => {
   const id = new URLSearchParams(window.location.search).get('place');
@@ -43,7 +44,7 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(shared);
   const [detailOpen, setDetailOpen] = useState(!!shared);
   const [hoverId, setHoverId] = useState<string | null>(null);
-  // 선물 상자: 닫힌 채로 시작하고, 데스크톱에서는 인트로를 넘기는 순간 열린다
+  // 선물 상자: 닫힌 채로 시작한다. 사용자가 뚜껑을 눌러야 열린다
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerOpenRef = useRef(drawerOpen);
   drawerOpenRef.current = drawerOpen;
@@ -52,10 +53,9 @@ export default function App() {
   );
   const [snow, setSnow] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [ctaOpen, setCtaOpen] = useState(false);
+  const bgm = useBgm();
   const [toast, setToast] = useState('');
   const [authFailed, setAuthFailed] = useState(false);
-  const detailOpenRef = useRef(detailOpen);
-  detailOpenRef.current = detailOpen;
 
   const activePlace = useMemo(() => curatedPlaces.find((p) => p.id === activeId) ?? null, [activeId]);
 
@@ -109,18 +109,14 @@ export default function App() {
   }, []);
 
   const startTour = () => {
+    // 버튼을 누른 이 순간에만 브라우저가 소리를 허락하므로 여기서 음악을 켠다
+    bgm.autoStart();
     setIntro('leaving');
     window.setTimeout(() => {
       setIntro('gone');
       // 인트로가 사라지면 포커스가 갈 곳이 없으므로 선물 상자 뚜껑으로 옮긴다
       document.querySelector<HTMLElement>('.giftbox__lid')?.focus({ preventScroll: true });
     }, 700);
-    if (isMobile()) return;
-    window.setTimeout(() => {
-      // 그 사이에 좁은 창에서 상세 패널을 열었다면 겹치므로 열지 않는다
-      if (detailOpenRef.current && window.innerWidth < SIDE_BY_SIDE_MIN_WIDTH) return;
-      setDrawerOpen(true);
-    }, 900);
   };
 
   const notice = authFailed
@@ -167,6 +163,22 @@ export default function App() {
               </button>
               <button type="button" className="chip" aria-pressed={snow} onClick={() => setSnow((s) => !s)}>
                 <span className="chip__dot" aria-hidden="true" />눈 {snow ? '끄기' : '켜기'}
+              </button>
+              <button
+                type="button"
+                className="chip chip--music"
+                aria-pressed={bgm.on}
+                aria-label={`배경 음악 ${bgm.on ? '끄기' : '켜기'}`}
+                onClick={bgm.toggle}
+              >
+                <span className="chip__eq" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="chip__label" aria-hidden="true">
+                  음악 {bgm.on ? '끄기' : '켜기'}
+                </span>
               </button>
               <button type="button" className="chip chip--cta" onClick={() => setCtaOpen(true)}>
                 우리 브랜드 지도 만들기

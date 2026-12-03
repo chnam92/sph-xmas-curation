@@ -1,4 +1,4 @@
-export type MarkerIconType = 'tree' | 'gift' | 'santa' | 'snowman' | 'reindeer';
+export type MarkerIconType = 'tree' | 'gift' | 'santa' | 'snowman' | 'reindeer' | 'market';
 
 export interface CuratedPlace {
   id: string;

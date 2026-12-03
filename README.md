@@ -29,7 +29,7 @@ pnpm dev        # http://localhost:5173
 - `curatedPlaces`: 큐레이션 장소. 마커, 선물 상자 카드, 상세 패널에 쓰입니다.
 - `ambientPlaces`: 마커만 찍히는 일반 장소. 누르면 Places UI Kit 카드가 뜹니다. `placeId`가 있으면 장소 검색을 건너뜁니다.
 
-고친 뒤에는 `pnpm validate`로 검사합니다. 필수 값 누락, 좌표 범위, 마커 그림 이름(`tree`, `gift`, `santa`, `snowman`, `reindeer`), id 중복은 오류로 빌드를 멈추고, 샘플 원고가 남은 곳은 경고로 알려줍니다. `pnpm build`에도 같은 검사가 포함돼 있습니다.
+고친 뒤에는 `pnpm validate`로 검사합니다. 필수 값 누락, 좌표 범위, 마커 그림 이름(`tree`, `gift`, `santa`, `snowman`, `reindeer`, `market`), id 중복은 오류로 빌드를 멈추고, 샘플 원고가 남은 곳은 경고로 알려줍니다. `pnpm build`에도 같은 검사가 포함돼 있습니다.
 
 지도 색은 코드가 아니라 Google Cloud 콘솔의 지도 스타일에서 정합니다. 현재 적용한 스타일의 사본이 [map-style/](map-style/)에 있고, 고치면 콘솔에서 다시 가져와 게시해야 반영됩니다.
 
