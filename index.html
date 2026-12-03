@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#fffdf8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>구글 지도로 보는 크리스마스 가볼 만한 곳</title>
     <meta name="description" content="SPH가 고른 크리스마스 명소 10곳과 연말 분위기 가득한 장소들을 지도 위에서 둘러보세요." />
 
@@ -19,8 +20,14 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://maps.googleapis.com" />
+    <!-- 웹폰트 CSS 는 첫 화면을 막지 않게 불러온다 (그 전에는 시스템 글꼴로 표시) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'" />
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" />
+    </noscript>
   </head>
   <body>
     <div id="root"></div>

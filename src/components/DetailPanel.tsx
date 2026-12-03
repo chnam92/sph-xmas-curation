@@ -31,6 +31,16 @@ export function DetailPanel({ place, open, onClose, onShare }: Props) {
     if (open) ref.current?.scrollTo({ top: 0 });
   }, [open, place?.id]);
 
+  // 열리면 패널로 포커스를 옮기고, 닫히면 열기 전에 있던 자리(마커·카드)로 돌려준다
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   const images = place ? [...(place.images ?? [])] : [];
   if (place && images.length === 0 && place.thumbnail) images.push(place.thumbnail);
 
@@ -38,6 +48,7 @@ export function DetailPanel({ place, open, onClose, onShare }: Props) {
     <aside
       ref={ref}
       className={`detail${open ? ' is-open' : ''}`}
+      tabIndex={-1}
       aria-hidden={!open}
       aria-label={place ? `${place.name} 상세 정보` : undefined}
       // 닫힌 상태에서는 포커스가 들어가지 않도록

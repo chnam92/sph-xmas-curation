@@ -1,0 +1,55 @@
+name: Deploy to Firebase Hosting
+
+# main 에 푸시하면 데이터 검증 → 타입 검사 → 빌드 → Firebase Hosting 배포
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 배포가 겹치지 않게 한 번에 하나만 실행한다
+concurrency:
+  group: deploy-hosting
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation 토큰 발급에 필요
+
+env:
+  FIREBASE_PROJECT: gmp-test-project-277107
+  HOSTING_SITE: gmp-test-project-277107
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # 버전은 package.json 의 packageManager 를 따른다
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # places.json 검증과 타입 검사가 포함돼 있다. 실패하면 배포하지 않는다
+      - name: Build
+        run: pnpm build
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_GOOGLE_MAP_ID: ${{ vars.VITE_GOOGLE_MAP_ID }}
+
+      # 키 파일 없이 이 저장소에만 허용된 단기 자격 증명을 받는다
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Deploy
+        run: >
+          pnpm dlx firebase-tools@15 deploy
+          --only hosting:${{ env.HOSTING_SITE }}
+          --project ${{ env.FIREBASE_PROJECT }}
+          --non-interactive

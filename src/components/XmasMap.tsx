@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AdvancedMarker, Map, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
+import { AdvancedMarker, Map as GoogleMap, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { MarkerClusterer, SuperClusterAlgorithm } from '@googlemaps/markerclusterer';
 import { COLOR_SCHEME, HOME_VIEW, MAP_ID, SPOT_ZOOM } from '../config';
 import { cancelFly, flyTo } from '../lib/flyTo';
-import { isMobile, isModalOpen } from '../lib/viewport';
+import { detailShiftX, isMobile, isModalOpen } from '../lib/viewport';
 import type { AmbientPlace, CuratedPlace } from '../types';
 import { AMBIENT_SVG, MarkerIcon } from './MarkerIcons';
 
@@ -25,7 +25,7 @@ interface Props {
 
 export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: Props) {
   return (
-    <Map
+    <GoogleMap
       mapId={MAP_ID}
       colorScheme={COLOR_SCHEME}
       defaultCenter={HOME_VIEW.center}
@@ -39,10 +39,11 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
       <Camera curated={curated} fly={fly} />
       <AmbientLayer places={ambient} dismissKey={fly?.nonce ?? 0} />
       <CuratedLayer places={curated} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
-    </Map>
+    </GoogleMap>
   );
 }
 
+const NO_SHIFT = { x: 0, y: 0 };
 const PIN_MIN_GAP = 58; // 마커끼리 이만큼(px)은 떨어져 보이게
 const PIN_MAX_SHIFT = 84; // 실제 위치에서 이 이상은 밀지 않는다
 
@@ -52,35 +53,37 @@ const PIN_MAX_SHIFT = 84; // 실제 위치에서 이 이상은 밀지 않는다
  */
 function spreadOffsets(places: CuratedPlace[], zoom: number) {
   const scale = 256 * Math.pow(2, zoom);
-  const base = places.map((p) => {
+  type Pt = { x: number; y: number };
+  const base: Pt[] = places.map((p) => {
     const s = Math.sin((p.lat * Math.PI) / 180);
     return { x: ((p.lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale };
   });
   const pos = base.map((b) => ({ ...b }));
   for (let pass = 0; pass < 24; pass++) {
     let moved = false;
-    for (let i = 0; i < pos.length; i++) {
-      for (let j = i + 1; j < pos.length; j++) {
-        const dx = pos[j].x - pos[i].x;
-        const dy = pos[j].y - pos[i].y;
+    for (const [i, a] of pos.entries()) {
+      for (const b of pos.slice(i + 1)) {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
         if (d >= PIN_MIN_GAP) continue;
         const push = (PIN_MIN_GAP - d) / 2;
         // 완전히 같은 자리면 번호에 따라 방향을 정한다
         const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4);
         const uy = d > 0.01 ? dy / d : Math.sin(i * 2.4);
-        pos[i].x -= ux * push;
-        pos[i].y -= uy * push;
-        pos[j].x += ux * push;
-        pos[j].y += uy * push;
+        a.x -= ux * push;
+        a.y -= uy * push;
+        b.x += ux * push;
+        b.y += uy * push;
         moved = true;
       }
     }
     if (!moved) break;
   }
   return pos.map((p, i) => {
-    let x = p.x - base[i].x;
-    let y = p.y - base[i].y;
+    const origin = base[i] ?? p;
+    let x = p.x - origin.x;
+    let y = p.y - origin.y;
     const m = Math.hypot(x, y);
     if (m > PIN_MAX_SHIFT) {
       x *= PIN_MAX_SHIFT / m;
@@ -122,7 +125,7 @@ function CuratedLayer({
           key={p.id}
           place={p}
           index={i}
-          shift={shifts[i]}
+          shift={shifts[i] ?? NO_SHIFT}
           active={p.id === activeId}
           hinted={p.id === hoverId}
           onSelect={onSelect}
@@ -189,12 +192,12 @@ function CuratedMarker({
       position={{ lat: place.lat, lng: place.lng }}
       zIndex={active ? 400 : hover || hinted ? 300 : 100 + index}
       onClick={() => onSelect(place.id)}
+      // 마커 자체가 버튼 역할이므로 이름은 마커에 준다 (title 을 쓰면 브라우저 기본 툴팁이 우리 말풍선과 겹친다)
+      ref={(m) => m?.setAttribute('aria-label', `${place.name} 상세 보기`)}
     >
       <div
         className={cls}
         style={{ '--i': index, translate: `${shift.x}px ${shift.y}px` } as React.CSSProperties}
-        role="button"
-        aria-label={`${place.name} 상세 보기`}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
       >
@@ -220,12 +223,10 @@ const AMBIENT_KINDS = ['snow', 'bulb', 'star'] as const;
 const BULB_COLORS = ['#ffc857', '#ff6b70', '#7fd6a4'];
 
 function buildAmbientEl(place: AmbientPlace, i: number) {
-  const kind = AMBIENT_KINDS[i % AMBIENT_KINDS.length];
+  const kind = AMBIENT_KINDS[i % AMBIENT_KINDS.length] ?? 'snow';
   const el = document.createElement('div');
   el.className = `dot dot--${kind}`;
-  el.setAttribute('role', 'button');
-  el.setAttribute('aria-label', place.shortTag ? `${place.name}, ${place.shortTag}` : place.name);
-  if (kind === 'bulb') el.style.setProperty('--c', BULB_COLORS[i % BULB_COLORS.length]);
+  if (kind === 'bulb') el.style.setProperty('--c', BULB_COLORS[i % BULB_COLORS.length] ?? '#ffc857');
   el.style.setProperty('--d', `${(i * 0.37) % 3}s`);
 
   const icon = document.createElement('span');
@@ -246,8 +247,7 @@ function buildAmbientEl(place: AmbientPlace, i: number) {
   return el;
 }
 
-// 이 파일에서 Map 은 지도 컴포넌트를 가리키므로 globalThis.Map 을 쓴다
-const placeIdCache = new globalThis.Map<string, string | null>();
+const placeIdCache = new Map<string, string | null>();
 
 /** JSON 에 placeId 가 있으면 그대로 쓰고, 없으면 이름+좌표로 한 번만 조회한다 (ID 만 요청) */
 async function resolvePlaceId(p: AmbientPlace) {
@@ -342,9 +342,19 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
     attribution.setAttribute('light-scheme-color', 'gray');
     attribution.setAttribute('dark-scheme-color', 'white');
     kit.append(attribution);
+    // 응답이 없을 때 "불러오는 중" 이 계속 남지 않게 한다
+    const slow = window.setTimeout(() => {
+      if (!statusText.hidden) statusText.textContent = '불러오는 데 시간이 걸리고 있어요.';
+    }, 8000);
     // 장소명은 우리 서체로 계속 보여 주고, 로딩 문구만 숨긴다
-    kit.addEventListener('gmp-load', () => (statusText.hidden = true));
-    kit.addEventListener('gmp-error', () => fail('장소 정보를 불러오지 못했어요.'));
+    kit.addEventListener('gmp-load', () => {
+      window.clearTimeout(slow);
+      statusText.hidden = true;
+    });
+    kit.addEventListener('gmp-error', () => {
+      window.clearTimeout(slow);
+      fail('장소 정보를 불러오지 못했어요.');
+    });
     body.append(kit);
   };
 
@@ -385,8 +395,9 @@ function AmbientLayer({ places, dismissKey }: { places: AmbientPlace[]; dismissK
       popup.content = card.root;
       popup.position = pos;
       popup.map = map;
-      // 카드가 위로 펼쳐지므로 장소를 화면 중심보다 아래에 둔다
-      flyTo(map, pos, map.getZoom() ?? 13, { x: 0, y: -100 });
+      // 카드가 위로 펼쳐지므로 장소를 화면 중심보다 아래에 두고, 상세 패널이 열려 있으면 그만큼 왼쪽으로 비킨다
+      const detailOpen = !isMobile() && document.querySelector('.detail.is-open') !== null;
+      flyTo(map, pos, map.getZoom() ?? 13, { x: detailOpen ? detailShiftX() : 0, y: -100 });
       return { card, mine: ++token };
     };
 
@@ -412,6 +423,8 @@ function AmbientLayer({ places, dismissKey }: { places: AmbientPlace[]; dismissK
         gmpClickable: true,
         zIndex: 10,
       });
+      // 마커 자체가 버튼 역할이므로 이름은 마커에 준다
+      m.setAttribute('aria-label', p.shortTag ? `${p.name}, ${p.shortTag}` : p.name);
       el.addEventListener('mouseenter', () => (m.zIndex = 50));
       el.addEventListener('mouseleave', () => (m.zIndex = 10));
       m.addEventListener('gmp-click', () => void open(p, el));

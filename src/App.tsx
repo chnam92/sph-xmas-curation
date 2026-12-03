@@ -4,7 +4,7 @@ import { API_KEY, CUSTOM_MAP_ID, ambientPlaces, curatedPlaces } from './config';
 import type { CuratedPlace } from './types';
 import { XmasMap, type FlyRequest } from './components/XmasMap';
 import { GiftBox } from './components/GiftBox';
-import { isMobile } from './lib/viewport';
+import { detailShiftX, isMobile, measure } from './lib/viewport';
 import { DetailPanel } from './components/DetailPanel';
 import { Snowfall } from './components/Snowfall';
 import { CtaModal, Intro } from './components/Overlays';
@@ -17,24 +17,24 @@ const initialPlaceId = () => {
 /** 이 폭보다 좁으면 상세 패널과 열린 선물 상자가 함께 놓일 자리가 없다 */
 const SIDE_BY_SIDE_MIN_WIDTH = 1100;
 
-/** 화면에 그려진 실제 크기를 읽는다. 아직 그려지기 전(공유 링크로 처음 열 때)에는 기본값 */
-const measure = (selector: string, side: 'offsetWidth' | 'offsetHeight', fallback: number) =>
-  document.querySelector<HTMLElement>(selector)?.[side] || fallback;
+/** 모바일 바텀 시트의 최대 높이 비율 (CSS: max-height: 64dvh) */
+const SHEET_MAX_RATIO = 0.64;
+/** 마커 그림 높이의 절반쯤. 마커의 발끝이 아니라 몸통이 가운데 오게 한다 */
+const PIN_HALF_HEIGHT = 35;
 
 /** 선물 상자(하단)·상세 패널(오른쪽/하단)이 가리는 만큼 마커를 비켜 놓는 값 */
 const panelOffset = (detailOpen: boolean, drawerOpen: boolean) => {
   // 열린 상자가 가리는 높이의 절반만큼 위로 (상자 아래 24px 은 화면 밖에 묻혀 있다)
   const boxLift = drawerOpen ? Math.round((measure('.giftbox__box', 'offsetHeight', 222) - 24) / 2) : 0;
-  if (!isMobile()) {
-    // 패널 너비 + 오른쪽 여백 12px 의 절반만큼 왼쪽으로
-    const x = detailOpen ? Math.round((measure('.detail', 'offsetWidth', 400) + 12) / 2) : 0;
-    return { x, y: boxLift };
-  }
+  if (!isMobile()) return { x: detailOpen ? detailShiftX() : 0, y: boxLift };
   if (!detailOpen) return { x: 0, y: boxLift };
-  // 모바일: 상단 바 아래 ~ 바텀 시트(최대 64dvh) 위 사이의 보이는 영역 가운데에 마커가 오도록
+  // 모바일: 상단 바 아래 ~ 바텀 시트 위 사이의 보이는 영역 가운데에 마커가 오도록
   const h = window.innerHeight;
-  const visibleMid = (110 + h * 0.36) / 2 + 35;
-  return { x: 0, y: Math.round((h - 52) / 2 - visibleMid) };
+  const topbarBottom = measure('.topbar', 'offsetHeight', 110);
+  const sheetTop = h * (1 - SHEET_MAX_RATIO);
+  const visibleMid = (topbarBottom + sheetTop) / 2 + PIN_HALF_HEIGHT;
+  const mapMid = measure('.stage', 'offsetHeight', h - 52) / 2;
+  return { x: 0, y: Math.round(mapMid - visibleMid) };
 };
 
 export default function App() {
@@ -110,8 +110,17 @@ export default function App() {
 
   const startTour = () => {
     setIntro('leaving');
-    window.setTimeout(() => setIntro('gone'), 700);
-    if (!isMobile()) window.setTimeout(() => setDrawerOpen(true), 900);
+    window.setTimeout(() => {
+      setIntro('gone');
+      // 인트로가 사라지면 포커스가 갈 곳이 없으므로 선물 상자 뚜껑으로 옮긴다
+      document.querySelector<HTMLElement>('.giftbox__lid')?.focus({ preventScroll: true });
+    }, 700);
+    if (isMobile()) return;
+    window.setTimeout(() => {
+      // 그 사이에 좁은 창에서 상세 패널을 열었다면 겹치므로 열지 않는다
+      if (detailOpenRef.current && window.innerWidth < SIDE_BY_SIDE_MIN_WIDTH) return;
+      setDrawerOpen(true);
+    }, 900);
   };
 
   const notice = authFailed
@@ -124,49 +133,54 @@ export default function App() {
 
   return (
     <div className={`app${intro !== 'show' ? ' is-started' : ''}${detailOpen ? ' has-detail' : ''}`}>
-      <main className="stage" inert={intro === 'show'}>
-        <APIProvider apiKey={API_KEY} language="ko" region="KR" libraries={['marker', 'places']}>
-          <XmasMap
-            curated={curatedPlaces}
-            ambient={ambientPlaces}
-            activeId={activeId}
-            hoverId={hoverId}
-            fly={fly}
-            onSelect={select}
-          />
-        </APIProvider>
+      <main className="stage">
+        {/* main 자체는 랜드마크로 남기고, 인트로가 떠 있는 동안 그 안의 내용만 막는다 */}
+        <div className="stage__body" inert={intro === 'show'}>
+          <APIProvider apiKey={API_KEY} language="ko" region="KR" libraries={['marker', 'places']}>
+            <XmasMap
+              curated={curatedPlaces}
+              ambient={ambientPlaces}
+              activeId={activeId}
+              hoverId={hoverId}
+              fly={fly}
+              onSelect={select}
+            />
+          </APIProvider>
 
-        <header className="topbar">
-          <div className="topbar__brand">
-            <h1 className="sr-only">구글 지도로 보는 크리스마스 가볼 만한 곳</h1>
-            <p className="garland">
-              <span className="garland__text">SPH × Google Maps Platform</span>
-              <span className="garland__leaves" aria-hidden="true" />
-              <svg className="garland__bow" viewBox="0 0 40 26" aria-hidden="true">
-                <path d="M20 9 C13 -2 2 0 2 7 C2 14 13 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
-                <path d="M20 9 C27 -2 38 0 38 7 C38 14 27 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
-                <path d="M18 11 L13 24 L17 21 L19 25 L20 12 L21 25 L23 21 L27 24 L22 11Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.2" strokeLinejoin="round" />
-                <circle cx="20" cy="9" r="3.6" fill="#e8434c" stroke="#8f1f27" strokeWidth="1.2" />
-              </svg>
-            </p>
-          </div>
-          <div className="topbar__tools">
-            <button type="button" className="chip" onClick={showAll}>
-              전체 보기
-            </button>
-            <button type="button" className="chip" aria-pressed={snow} onClick={() => setSnow((s) => !s)}>
-              <span className="chip__dot" aria-hidden="true" />눈 {snow ? '끄기' : '켜기'}
-            </button>
-            <button type="button" className="chip chip--cta" onClick={() => setCtaOpen(true)}>
-              우리 브랜드 지도 만들기
-            </button>
-          </div>
-        </header>
+          <header className="topbar">
+            <div className="topbar__brand">
+              <h1 className="sr-only">구글 지도로 보는 크리스마스 가볼 만한 곳</h1>
+              <p className="garland">
+                <span className="garland__text">SPH × Google Maps Platform</span>
+                <span className="garland__leaves" aria-hidden="true" />
+                <svg className="garland__bow" viewBox="0 0 40 26" aria-hidden="true">
+                  <path d="M20 9 C13 -2 2 0 2 7 C2 14 13 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
+                  <path d="M20 9 C27 -2 38 0 38 7 C38 14 27 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
+                  <path d="M18 11 L13 24 L17 21 L19 25 L20 12 L21 25 L23 21 L27 24 L22 11Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.2" strokeLinejoin="round" />
+                  <circle cx="20" cy="9" r="3.6" fill="#e8434c" stroke="#8f1f27" strokeWidth="1.2" />
+                </svg>
+              </p>
+            </div>
+            <div className="topbar__tools">
+              <button type="button" className="chip" onClick={showAll}>
+                전체 보기
+              </button>
+              <button type="button" className="chip" aria-pressed={snow} onClick={() => setSnow((s) => !s)}>
+                <span className="chip__dot" aria-hidden="true" />눈 {snow ? '끄기' : '켜기'}
+              </button>
+              <button type="button" className="chip chip--cta" onClick={() => setCtaOpen(true)}>
+                우리 브랜드 지도 만들기
+              </button>
+            </div>
+          </header>
 
-        {import.meta.env.DEV && notice && <p className="notice">{notice}</p>}
-        {!import.meta.env.DEV && authFailed && <p className="notice">지도를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
+          {import.meta.env.DEV && notice && <p className="notice">{notice}</p>}
+          {!import.meta.env.DEV && authFailed && <p className="notice">지도를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}
 
-        <DetailPanel place={activePlace} open={detailOpen} onClose={closeDetail} onShare={share} />
+          <DetailPanel place={activePlace} open={detailOpen} onClose={closeDetail} onShare={share} />
+        </div>
+        {/* 인트로는 main 안에 둔다: 모달이 떠 있어도 main 랜드마크가 보조 기술에 남는다 */}
+        {intro !== 'gone' && <Intro count={curatedPlaces.length} leaving={intro === 'leaving'} onStart={startTour} />}
       </main>
 
       <GiftBox
@@ -180,7 +194,6 @@ export default function App() {
       />
 
       <Snowfall on={snow} />
-      {intro !== 'gone' && <Intro count={curatedPlaces.length} leaving={intro === 'leaving'} onStart={startTour} />}
       <CtaModal open={ctaOpen} onClose={() => setCtaOpen(false)} />
       <div className="toast" role="status" aria-live="polite">
         {toast && <span>{toast}</span>}

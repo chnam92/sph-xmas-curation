@@ -66,8 +66,9 @@ export function GiftBox({ places, open, activeId, onToggle, onSelect, onHover, i
                   className={`spot spot--c${i % 3}${p.id === activeId ? ' is-active' : ''}`}
                   aria-current={p.id === activeId ? 'true' : undefined}
                   onClick={() => onSelect(p.id)}
-                  onMouseEnter={() => onHover(p.id)}
-                  onMouseLeave={() => onHover(null)}
+                  // 터치에서는 떠날 때 이벤트가 오지 않아 강조가 남으므로 마우스일 때만 반응한다
+                  onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(p.id)}
+                  onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
                   onFocus={() => onHover(p.id)}
                   onBlur={() => onHover(null)}
                 >

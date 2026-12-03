@@ -67,9 +67,20 @@ button {
   background: var(--paper-2);
 }
 
+/* 배치에는 관여하지 않는 묶음 (인트로 동안 inert 를 걸기 위한 것) */
+.stage__body,
+picture {
+  display: contents;
+}
+
 .map {
   position: absolute;
   inset: 0;
+}
+
+/* 인트로가 덮고 있는 동안에는 지도를 그리지 않는다. 뒤에서 준비만 해 두었다가 시작과 함께 보여 준다 */
+.app:not(.is-started) .map {
+  visibility: hidden;
 }
 
 .stage::before {
@@ -698,7 +709,8 @@ button {
   width: min(100%, 980px);
   height: calc(var(--lid-h) + var(--body-h));
   pointer-events: auto;
-  transform: translateY(calc(var(--body-h) - 24px));
+  /* 닫힌 뚜껑은 아이폰 홈 바 영역(safe area) 위에 놓인다 */
+  transform: translateY(calc(var(--body-h) - 24px - env(safe-area-inset-bottom, 0px)));
   transition: transform 0.55s cubic-bezier(0.3, 1.35, 0.5, 1);
 }
 
@@ -726,7 +738,7 @@ button {
   background:
     linear-gradient(90deg, transparent calc(50% - 17px), #e0a630 calc(50% - 17px), var(--ribbon) calc(50% - 14px), var(--ribbon) calc(50% + 14px), #e0a630 calc(50% + 17px), transparent calc(50% + 17px)),
     radial-gradient(circle at 12px 12px, rgba(255, 255, 255, 0.16) 2.5px, transparent 3px) 0 0 / 24px 24px,
-    linear-gradient(#d8434b, var(--wrap));
+    linear-gradient(#cd3b43, var(--wrap)); /* 흰 글자와 대비 4.5:1 이상 */
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), inset 0 -4px 0 rgba(0, 0, 0, 0.16), 0 -6px 22px rgba(var(--shadow), 0.12);
   transform-origin: 0 100%;
   transition: transform 0.6s cubic-bezier(0.34, 1.7, 0.5, 1);
@@ -1456,13 +1468,13 @@ button {
 
   /* 지도 아래에 상자 뚜껑 높이만큼 자리를 남긴다 */
   .app {
-    grid-template-rows: minmax(0, 1fr) 52px;
+    grid-template-rows: minmax(0, 1fr) calc(52px + env(safe-area-inset-bottom, 0px));
   }
 
   .giftbox,
   .app.has-detail .giftbox {
     --lid-h: 52px;
-    --body-h: 176px;
+    --body-h: calc(176px + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
   }

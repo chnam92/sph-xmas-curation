@@ -1,15 +1,17 @@
 import type { MarkerIconType } from '../types';
 
-/** 메인 마커 일러스트: public/christmas-pins-standing/stand-{type}.png */
+// 마커 일러스트: src/assets/pins/{type}.png 와 용량이 1/3 수준인 AVIF 사본.
+// 빌드 때 파일 이름에 해시가 붙어 오래 캐시된다.
+const urls = import.meta.glob<string>('../assets/pins/*.{png,avif}', { eager: true, query: '?url', import: 'default' });
+const pinUrl = (type: MarkerIconType, ext: 'png' | 'avif') => urls[`../assets/pins/${type}.${ext}`];
+
+/** 메인 마커 일러스트. AVIF 를 지원하지 않는 브라우저에서는 PNG 로 표시된다 */
 export function MarkerIcon({ type }: { type: MarkerIconType }) {
   return (
-    <img
-      src={`${import.meta.env.BASE_URL}christmas-pins-standing/stand-${type}.png`}
-      alt=""
-      width={200}
-      height={244}
-      draggable={false}
-    />
+    <picture>
+      <source srcSet={pinUrl(type, 'avif')} type="image/avif" />
+      <img src={pinUrl(type, 'png')} alt="" width={200} height={244} draggable={false} />
+    </picture>
   );
 }
 
