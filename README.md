@@ -4,7 +4,6 @@ SPH가 고른 크리스마스 명소를 Google Maps Platform 위에 올린 마�
 Cloud 기반 지도 스타일, 움직이는 Advanced Marker, Places UI Kit 장소 카드를 한 화면에서 보여줍니다.
 
 - 배포 주소: https://gmp-test-project-277107.web.app
-- 기획서: [plan.md](plan.md)
 
 ## 실행
 
@@ -36,7 +35,18 @@ pnpm dev        # http://localhost:5173
 
 ## 배포
 
-Firebase Hosting(`gmp-test-project-277107`)에 올립니다. 빌드할 때 로컬 `.env` 값이 결과물에 들어갑니다.
+`main` 브랜치에 푸시하면 GitHub Actions([deploy.yml](.github/workflows/deploy.yml))가 데이터 검증, 빌드, Firebase Hosting(`gmp-test-project-277107`) 배포를 차례로 실행합니다. 인증은 키 파일 없이 Workload Identity Federation을 쓰며, 이 저장소의 `main` 브랜치에서 온 실행만 허용됩니다.
+
+저장소에 등록해 둔 값은 다음과 같습니다.
+
+| 이름 | 종류 | 내용 |
+|---|---|---|
+| `VITE_GOOGLE_MAPS_API_KEY` | Secret | 지도 API 키 |
+| `VITE_GOOGLE_MAP_ID` | Variable | 지도 ID |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Variable | WIF 공급자 이름 |
+| `GCP_SERVICE_ACCOUNT` | Variable | 배포용 서비스 계정 |
+
+로컬에서 직접 배포할 수도 있습니다. 이때는 로컬 `.env` 값이 결과물에 들어갑니다.
 
 ```bash
 pnpm build
@@ -61,3 +71,7 @@ src/
     viewport.ts           화면 크기·패널 크기 계산
 scripts/validate-places.mjs   장소 데이터 검사
 ```
+
+## 라이선스
+
+[MIT](LICENSE)
