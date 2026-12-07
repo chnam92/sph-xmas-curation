@@ -1,4 +1,6 @@
 import { Cluster, SuperClusterAlgorithm, type AlgorithmInput, type AlgorithmOutput, type SuperClusterOptions } from '@googlemaps/markerclusterer';
+import { PINS } from '../config';
+import type { ClusterStyle } from '../types';
 import { PIN_H, PIN_W, type PinSlot } from './pinLayout';
 import { fromPx, stepZoom, toPx } from './projection';
 
@@ -9,8 +11,15 @@ const DOT = 28;
 /** 큰 핀 발끝과 그 아래로 비켜 놓은 작은 핀 사이 간격(px) */
 const FOOT_GAP = 3;
 
-/** 묶음 동그라미 크기(px): 장소가 많을수록 조금 커진다 */
-export const bubbleSize = (count: number) => (count >= 30 ? 46 : count >= 10 ? 40 : 34);
+/** 묶음 크기(px): 장소 수가 10곳 미만, 30곳 미만, 그 이상일 때. 그림이 들어가는 모양은 조금 더 크다 */
+const BUBBLE_SIZES: Record<ClusterStyle, [number, number, number]> = {
+  wreath: [44, 50, 54],
+  ball: [38, 44, 48],
+  plain: [34, 40, 46],
+};
+
+/** 묶음 크기(px): 장소가 많을수록 조금 커진다 */
+export const bubbleSize = (count: number) => BUBBLE_SIZES[PINS.cluster.style][count >= 30 ? 2 : count >= 10 ? 1 : 0];
 
 /**
  * 작은 핀 묶음 계산에 "큰 핀 자리 비키기" 를 더한 것.

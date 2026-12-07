@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedMarker, Map as GoogleMap, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { MarkerClusterer, MarkerClustererEvents } from '@googlemaps/markerclusterer';
-import { COLOR_SCHEME, DECOR_HIDE_ZOOM, EMBED, MAP_BOUNDS, MAP_DECOR, MAP_ID, PINS, SPOT_ZOOM, featuredPlaces } from '../config';
+import { COLOR_SCHEME, EMBED, MAP_BOUNDS, MAP_ID, PINS, SPOT_ZOOM, featuredPlaces } from '../config';
 import { AvoidPinsAlgorithm, bubbleSize } from '../lib/avoidPins';
 import { cancelFly, flyTo } from '../lib/flyTo';
 import { homeCamera, initialHomeCamera } from '../lib/homeView';
-import { layoutBigPins, pinScale, stackOpenZoom, type PinSlot } from '../lib/pinLayout';
+import { layoutBigPins, stackOpenZoom, type PinSlot } from '../lib/pinLayout';
 import { CATEGORIES, CATEGORY_ORDER, bigArt, kindLabel, periodText, smallIcon, statusBadge, statusText } from '../lib/pinRules';
 import { stepZoom, toPx } from '../lib/projection';
 import { detailShiftX, isMobile, isModalOpen, measure } from '../lib/viewport';
 import type { MapPlace, SmallIcon } from '../types';
-import { MarkerIcon, SMALL_SVG } from './MarkerIcons';
+import { CLUSTER_ART, MarkerIcon, SMALL_SVG } from './MarkerIcons';
 import { SantaSleigh } from './SantaSleigh';
 
 export interface FlyRequest {
@@ -53,7 +53,6 @@ export function XmasMap({ featured, small, soloIcon, activeId, hoverId, fly, onS
     >
       <Camera fly={fly} />
       <SantaSleigh homeZoom={home.zoom} />
-      <DecorLayer />
       <SmallLayer places={small} pins={featured} soloIcon={soloIcon} dismissKey={fly?.nonce ?? 0} />
       <FeaturedLayer places={featured} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
     </GoogleMap>
@@ -252,24 +251,6 @@ function BigPin({
   );
 }
 
-// ───────── 지도 장식 (누를 수 없다) ─────────
-
-function DecorLayer() {
-  const zoom = useStepZoom();
-  if (zoom >= DECOR_HIDE_ZOOM) return null;
-  return (
-    <>
-      {MAP_DECOR.map((d) => (
-        <AdvancedMarker key={`${d.art}-${d.lat}-${d.lng}`} position={{ lat: d.lat, lng: d.lng }} zIndex={1}>
-          <div className="decor" style={{ '--s': pinScale(zoom) } as React.CSSProperties} aria-hidden="true">
-            <MarkerIcon type={d.art} />
-          </div>
-        </AdvancedMarker>
-      ))}
-    </>
-  );
-}
-
 // ───────── 작은 핀 ─────────
 
 type SmallMarker = google.maps.marker.AdvancedMarkerElement;
@@ -330,8 +311,11 @@ const KIT_CONTENT = [
   'gmp-place-open-now-status',
 ];
 
-/** 작은 핀 위에 뜨는 장소 카드. 본문은 Places UI Kit(Place Details Compact) 이 채우고, 그 아래에 우리 메모를 붙인다 */
-function buildPlaceCard(p: MapPlace, onClose: () => void) {
+/**
+ * 작은 핀 위에 뜨는 장소 카드. 본문은 Places UI Kit(Place Details Compact) 이 채우고, 그 아래에 우리 메모를 붙인다.
+ * onSettled: 내용이 다 채워져 카드 높이가 정해졌을 때 부른다
+ */
+function buildPlaceCard(p: MapPlace, onClose: () => void, onSettled: () => void) {
   const root = document.createElement('div');
   root.className = 'pcard';
 
@@ -389,6 +373,7 @@ function buildPlaceCard(p: MapPlace, onClose: () => void) {
     statusLine.hidden = false;
     // 구글 정보가 없어도 주소는 보여 준다
     statusLine.textContent = p.address ? `${p.address} (${msg})` : msg;
+    onSettled();
   };
 
   const show = (placeId: string) => {
@@ -415,6 +400,8 @@ function buildPlaceCard(p: MapPlace, onClose: () => void) {
     kit.addEventListener('gmp-load', () => {
       window.clearTimeout(slow);
       statusLine.hidden = true;
+      // 사진과 글이 자리를 잡은 다음에 높이를 잰다
+      requestAnimationFrame(onSettled);
     });
     kit.addEventListener('gmp-error', () => {
       window.clearTimeout(slow);
@@ -426,8 +413,10 @@ function buildPlaceCard(p: MapPlace, onClose: () => void) {
   return { root, show, fail };
 }
 
-/** 카드(약 250px)와 그 아래 꼬리·핀까지의 높이. 카드가 상단 바 밑으로 들어가지 않게 지도를 내릴 때 쓴다 */
-const CARD_STACK = 320;
+/** 카드(메모가 있으면 약 320px)와 그 아래 꼬리·핀까지의 높이 어림값. 카드가 상단 바 밑으로 들어가지 않게 지도를 내릴 때 쓴다 */
+const CARD_STACK = 390;
+/** 카드가 상단 바 버튼을 덮을 수밖에 없을 만큼 화면이 낮을 때 body 에 붙이는 표시. 그동안 상단 바를 숨긴다 */
+const CRAMPED = 'card-over-bar';
 
 /** 장소 카드가 위로 펼쳐질 자리를 두고 핀을 화면 가운데보다 얼마나 아래에 둘지(px) */
 function cardDrop(map: google.maps.Map) {
@@ -494,6 +483,7 @@ function SmallLayer({
 
     const close = () => {
       token++;
+      document.body.classList.remove(CRAMPED);
       popup.map = null;
       openEl?.classList.remove('is-open');
       openEl = null;
@@ -509,6 +499,21 @@ function SmallLayer({
       cardRoot.style.translate = shift ? `${shift.x}px ${shift.y}px` : '';
     };
 
+    /**
+     * 카드 내용이 채워진 뒤 실제 높이로 한 번 더 맞춘다.
+     * 카드 윗부분이 상단 바에 가려지면 지도를 그만큼 내리고, 내릴 자리가 모자라면(낮은 화면) 상단 바를 잠시 숨긴다.
+     */
+    const settle = () => {
+      if (!cardRoot || !openEl) return;
+      const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+      const need = bar + 8 - cardRoot.getBoundingClientRect().top;
+      if (need <= 0) return;
+      const room = map.getDiv().getBoundingClientRect().bottom - 16 - openEl.getBoundingClientRect().bottom;
+      const move = Math.max(0, Math.min(need, room));
+      if (move > 2) map.panBy(0, -move);
+      document.body.classList.toggle(CRAMPED, need - move > 6);
+    };
+
     /** 작은 핀: 카드를 띄우고, 장소 ID 로 구글 장소 정보를 채운다 */
     const open = async (p: MapPlace, marker: SmallMarker, el: HTMLElement) => {
       if (openMarker === marker) return close();
@@ -516,7 +521,7 @@ function SmallLayer({
       openMarker = marker;
       openEl = el;
       el.classList.add('is-open');
-      const card = buildPlaceCard(p, close);
+      const card = buildPlaceCard(p, close, settle);
       cardRoot = card.root;
       followShift();
       const pos = { lat: p.lat, lng: p.lng };
@@ -573,11 +578,15 @@ function SmallLayer({
           })
             .filter(Boolean)
             .join(' · ');
+          const style = PINS.cluster.style;
           const el = document.createElement('div');
-          el.className = `cluster${soloIcon ? ` cluster--solo dot--${soloIcon}` : ''}`;
+          el.className = `cluster cluster--${style}${soloIcon ? ' cluster--solo' : ''}`;
           el.style.setProperty('--size', `${bubbleSize(count)}px`);
           // 여러 종류가 섞이므로 숫자만 둔다. 한 종류만 보는 중이면 그 아이콘을 같이 그린다
-          el.innerHTML = `${soloIcon ? `<i>${SMALL_SVG[soloIcon]}</i>` : ''}<b>${count}</b>`;
+          el.innerHTML =
+            (style === 'plain' ? '' : CLUSTER_ART[style]) +
+            (soloIcon ? `<i class="dot--${soloIcon}">${SMALL_SVG[soloIcon]}</i>` : '') +
+            `<b>${count}</b>`;
           const tip = document.createElement('span');
           tip.className = 'cluster__tip';
           tip.textContent = parts;

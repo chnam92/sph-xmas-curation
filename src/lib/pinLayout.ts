@@ -71,23 +71,26 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
   }
   bodies.sort((a, b) => a.order - b.order);
 
+  // 핀 그림은 세로로 길어서(64×78), 위아래로 놓인 핀은 좌우로 놓인 핀보다 더 떨어져야 겹치지 않는다.
+  // 세로 거리를 그 비율만큼 줄여서 재면, 같은 간격 기준으로 위아래는 더 넓게 벌어진다
   const gap = PINS.spread.gap * scale;
-  for (let pass = 0; pass < 24; pass++) {
+  const squash = PIN_W / PIN_H;
+  for (let pass = 0; pass < 32; pass++) {
     let moved = false;
     for (const [i, a] of bodies.entries()) {
       for (const b of bodies.slice(i + 1)) {
         const dx = b.x - a.x;
-        const dy = b.y - a.y;
+        const dy = (b.y - a.y) * squash;
         const d = Math.hypot(dx, dy);
-        if (d >= gap) continue;
+        if (d >= gap - 0.5) continue;
         const push = (gap - d) / 2;
         // 완전히 같은 자리면 번호에 따라 방향을 정한다
         const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4);
         const uy = d > 0.01 ? dy / d : Math.sin(i * 2.4);
         a.x -= ux * push;
-        a.y -= uy * push;
+        a.y -= (uy * push) / squash;
         b.x += ux * push;
-        b.y += uy * push;
+        b.y += (uy * push) / squash;
         moved = true;
       }
     }

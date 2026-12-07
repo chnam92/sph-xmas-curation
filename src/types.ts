@@ -6,11 +6,10 @@ export type Region = '서울' | '경기·인천' | '강원' | '충청' | '전라
 
 /** 큰 핀 그림 */
 export type BigArt = 'santa' | 'reindeer' | 'tree' | 'market';
-/** 핀으로는 쓰지 않고 지도 장식으로만 쓰는 그림 */
-export type DecorArt = 'snowman' | 'gift';
-export type PinArt = BigArt | DecorArt;
 /** 작은 핀 아이콘 */
 export type SmallIcon = 'bulb' | 'snow' | 'star';
+/** 작은 핀 묶음의 모양: 리스, 장식 볼, 숫자만 든 동그라미 */
+export type ClusterStyle = 'wreath' | 'ball' | 'plain';
 
 /** src/data/places.json 의 한 줄 */
 export interface Place {

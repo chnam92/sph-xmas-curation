@@ -1,6 +1,6 @@
 import data from './data/places.json';
 import { REGIONS, statusOf, todayInSeoul } from './lib/pinRules';
-import type { DecorArt, MapPlace, Place } from './types';
+import type { ClusterStyle, MapPlace, Place } from './types';
 
 export const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '';
 export const CUSTOM_MAP_ID = import.meta.env.VITE_GOOGLE_MAP_ID ?? '';
@@ -35,8 +35,11 @@ export const PINS = {
   stack: { extentFactor: 1.5, openZoom: 11.5 },
   /** 큰 핀끼리 겹칠 때 화면에서만 벌리는 거리(px): 최소 간격, 실제 위치에서 최대로 미는 거리 */
   spread: { gap: 66, maxShift: 64 },
-  /** 작은 핀 묶음: 묶는 반경과, 이 줌을 넘으면 전부 낱개로 보이는 줌 */
-  cluster: { radius: 64, maxZoom: 15 },
+  /**
+   * 작은 핀 묶음: 묶는 반경, 이 줌을 넘으면 전부 낱개로 보이는 줌, 묶음의 모양.
+   * style 은 'wreath'(리스 안에 숫자), 'ball'(장식 볼 안에 숫자), 'plain'(초록 동그라미에 숫자) 중 하나
+   */
+  cluster: { radius: 64, maxZoom: 15, style: 'wreath' as ClusterStyle },
   /** 끝난 행사: 큰 핀은 흐리게 두고 "종료" 표시('dim'), 작은 핀은 숨김('hide'). 둘 다 'dim' | 'hide' */
   endedBig: 'dim' as 'dim' | 'hide',
   endedSmall: 'hide' as 'dim' | 'hide',
@@ -66,17 +69,6 @@ export const featuredPlaces = all
 export const smallPlaces = all.filter((p) => !p.featured && shown(p));
 /** 지도에 보이는 전체 장소 수 */
 export const PLACE_COUNT = featuredPlaces.length + smallPlaces.length;
-
-/**
- * 지도 장식: 누를 수 없는 그림. 핀으로 쓰지 않는 눈사람과 선물 상자를 바다 위 섬에 세워 둔다.
- * 전국 화면 근처에서만 보인다. 빼려면 배열을 비우면 된다.
- */
-export const MAP_DECOR: { art: DecorArt; lat: number; lng: number }[] = [
-  { art: 'snowman', lat: 37.5, lng: 130.86 }, // 울릉도
-  { art: 'gift', lat: 34.68, lng: 125.42 }, // 흑산도
-];
-/** 이 줌보다 확대하면 장식을 숨긴다 */
-export const DECOR_HIDE_ZOOM = 9.5;
 
 /** 첫 화면·전국 보기에서 한눈에 담는 범위: 대한민국 전체(백령도·마라도·독도 포함) */
 export const HOME_BOUNDS = { south: 33.05, west: 124.55, north: 38.7, east: 131.95 };
