@@ -57,15 +57,11 @@ export const periodText = (p: Place) =>
         ? `${monthDay(p.end)}까지`
         : '';
 
-/** 핀 옆 딱지에 쓰는 짧은 문구 */
-export const statusBadge = (p: MapPlace) => {
-  if (p.status === 'ended') return '종료';
-  if (p.status === 'upcoming' && p.start) {
-    const [, m, d] = p.start.split('-').map(Number);
-    return `${m}.${d}부터`;
-  }
-  return '';
-};
+/**
+ * 핀 옆 딱지에 쓰는 짧은 문구. 끝난 행사에만 붙인다.
+ * 아직 시작하지 않은 행사는 지도에서 따로 표시하지 않고, 말풍선과 카드의 글로만 알린다
+ */
+export const statusBadge = (p: MapPlace) => (p.status === 'ended' ? '종료' : '');
 
 /** 말풍선, 카드, 패널에 쓰는 문구 */
 export const statusText = (p: MapPlace) =>

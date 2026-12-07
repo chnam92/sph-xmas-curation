@@ -552,7 +552,7 @@ gmp-advanced-marker .pin {
   transform-origin: 100% 0;
 }
 
-/* 기간 딱지: "종료", "12.18부터" */
+/* 기간 딱지: "종료" */
 .pin__flag {
   left: 50%;
   top: -8px;
@@ -728,11 +728,6 @@ gmp-advanced-marker .pin {
 .dot.is-lit .dot__tip {
   opacity: 1;
   transform: translate(-50%, 0);
-}
-
-/* 아직 시작하지 않은 행사: 테두리를 점선으로 */
-.dot.is-upcoming .dot__icon {
-  border: 1.5px dashed rgba(255, 255, 255, 0.9);
 }
 
 /* 끝난 행사를 흐리게 남겨 두는 설정(PINS.endedSmall = 'dim')일 때 */

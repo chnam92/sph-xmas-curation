@@ -5,7 +5,7 @@ import { COLOR_SCHEME, EMBED, MAP_BOUNDS, MAP_ID, PINS, SPOT_ZOOM, featuredPlace
 import { AvoidPinsAlgorithm, bubbleSize } from '../lib/avoidPins';
 import { cancelFly, flyTo } from '../lib/flyTo';
 import { homeCamera, initialHomeCamera } from '../lib/homeView';
-import { layoutBigPins, stackOpenZoom, type PinSlot } from '../lib/pinLayout';
+import { farViewPins, layoutBigPins, stackOpenZoom, type PinSlot } from '../lib/pinLayout';
 import { CATEGORIES, CATEGORY_ORDER, bigArt, kindLabel, periodText, smallIcon, statusBadge, statusText } from '../lib/pinRules';
 import { stepZoom, toPx } from '../lib/projection';
 import { detailShiftX, isMobile, isModalOpen, measure } from '../lib/viewport';
@@ -132,8 +132,8 @@ function PinLayers({
 }: Pick<Props, 'featured' | 'small' | 'soloIcon' | 'activeId' | 'hoverId' | 'onSelect'> & { dismissKey: number }) {
   const zoom = useStepZoom();
   const far = zoom < PINS.secondTierZoom;
-  const big = useMemo(() => (far ? featured.filter((p) => p.tier !== 'big') : featured), [far, featured]);
-  const dots = useMemo(() => (far ? [...small, ...featured.filter((p) => p.tier === 'big')] : small), [far, featured, small]);
+  const big = useMemo(() => (far ? farViewPins(featured) : featured), [far, featured]);
+  const dots = useMemo(() => (far ? [...small, ...featured.filter((p) => !big.includes(p))] : small), [far, featured, small, big]);
   return (
     <>
       <SmallLayer places={dots} pins={big} soloIcon={soloIcon} dismissKey={dismissKey} />

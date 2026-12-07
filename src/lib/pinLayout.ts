@@ -1,5 +1,6 @@
 import { PINS } from '../config';
-import type { MapPlace, Region } from '../types';
+import type { MapPlace } from '../types';
+import { bigArt } from './pinRules';
 import { toPx } from './projection';
 
 /** 큰 핀 그림의 원래 크기(px). CSS 의 .pin 과 같다 */
@@ -44,6 +45,11 @@ interface Body {
   stack?: MapPlace[];
   /** 나란히 세운 줄의 핀: 줄 모양이 흐트러지지 않게 제자리를 지키고, 다른 핀이 비켜 간다 */
   fixed?: boolean;
+  /** 줄에 선 핀이면 그 줄 전체의 가운데. 다른 핀은 이 점에서 멀어지는 쪽으로 비킨다 */
+  gx?: number;
+  gy?: number;
+  /** 줄 번호. 같은 줄의 핀은 같은 번호다 */
+  row?: number;
   lift?: number;
 }
 
@@ -56,19 +62,31 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
   const scale = pinScale(zoom);
   const pts = places.map((place, order) => ({ place, order, ...toPx(place.lat, place.lng, zoom) }));
 
-  const groups = new Map<Region, typeof pts>();
-  for (const pt of pts) {
-    const g = groups.get(pt.place.region);
+  const { mode, rowGap } = PINS.stack;
+  // 서로 겹칠 만큼 가까운 핀끼리 한 무리로 묶는다 (권역과 상관없이, 건너 건너 닿는 핀도 같은 무리)
+  const link = PINS.spread.gap * scale;
+  const groupOf = pts.map((_, i) => i);
+  const find = (i: number): number => (groupOf[i] === i ? i : (groupOf[i] = find(groupOf[i]!)));
+  if (mode !== 'off' && zoom < PINS.stack.openZoom) {
+    for (const [i, a] of pts.entries()) {
+      for (const [j, b] of pts.entries()) {
+        if (j <= i) continue;
+        if (Math.hypot(b.x - a.x, (b.y - a.y) * (PIN_W / PIN_H)) < link) groupOf[find(i)] = find(j);
+      }
+    }
+  }
+  const groups = new Map<number, typeof pts>();
+  for (const [i, pt] of pts.entries()) {
+    const g = groups.get(find(i));
     if (g) g.push(pt);
-    else groups.set(pt.place.region, [pt]);
+    else groups.set(find(i), [pt]);
   }
 
   const bodies: Body[] = [];
-  const { mode, rowGap } = PINS.stack;
+  let rowSeq = 0;
   for (const group of groups.values()) {
     const first = group[0];
-    const crowded = first && group.length > 1 && mode !== 'off' && zoom < PINS.stack.openZoom && extent(group) < PIN_W * scale * PINS.stack.extentFactor;
-    if (!first || !crowded) {
+    if (!first || group.length < 2) {
       for (const g of group) bodies.push({ place: g.place, order: g.order, ox: g.x, oy: g.y, bx: g.x, by: g.y, x: g.x, y: g.y });
       continue;
     }
@@ -79,6 +97,7 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
       continue;
     }
     // row: 북쪽에 있는 곳부터 윗줄에, 줄 안에서는 서쪽부터 왼쪽에 세운다. 한 줄에 rowMax 개까지
+    const rowId = ++rowSeq;
     const perRow = Math.max(1, PINS.stack.rowMax);
     const byNorth = [...group].sort((a, b) => a.y - b.y);
     const rows: (typeof group)[] = [];
@@ -93,7 +112,7 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
         // 가운데 핀은 살짝 올려서 줄이 완만한 아치가 되게 한다
         const y = rowY - (1 - Math.abs(i - mid) / Math.max(mid, 1)) * PIN_H * scale * 0.1;
         // 아랫줄이 윗줄 앞에 그려진다
-        bodies.push({ place: g.place, order: g.order, ox: g.x, oy: g.y, bx: x, by: y, x, y, fixed: true, lift: r * 60 + Math.round(10 - Math.abs(i - mid) * 2) });
+        bodies.push({ place: g.place, order: g.order, ox: g.x, oy: g.y, bx: x, by: y, x, y, fixed: true, gx: cx, gy: cy, row: rowId, lift: r * 60 + Math.round(10 - Math.abs(i - mid) * 2) });
       }
     }
   }
@@ -103,22 +122,67 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
   // 세로 거리를 그 비율만큼 줄여서 재면, 같은 간격 기준으로 위아래는 더 넓게 벌어진다
   const gap = PINS.spread.gap * scale;
   const squash = PIN_W / PIN_H;
-  for (let pass = 0; pass < 32; pass++) {
+  for (let pass = 0; pass < 120; pass++) {
     let moved = false;
     for (const [i, a] of bodies.entries()) {
       for (const b of bodies.slice(i + 1)) {
-        // 나란히 세운 줄의 핀끼리는 정해 둔 간격 그대로 둔다
-        if (a.fixed && b.fixed) continue;
+        if (a.fixed && b.fixed) {
+          // 같은 줄의 핀끼리는 정해 둔 간격 그대로 둔다
+          if (a.row === b.row) continue;
+          // 서로 다른 줄이 겹치면 줄을 통째로 서로 반대쪽으로 민다 (줄 모양은 그대로)
+          const ddx = b.x - a.x;
+          const ddy = (b.y - a.y) * squash;
+          const dd = Math.hypot(ddx, ddy);
+          if (dd >= gap - 0.5) continue;
+          let vx = (b.gx ?? b.x) - (a.gx ?? a.x);
+          let vy = ((b.gy ?? b.y) - (a.gy ?? a.y)) * squash;
+          let vd = Math.hypot(vx, vy);
+          if (vd < 0.01) {
+            // 두 줄의 가운데가 같으면 위아래로 가른다
+            vx = 0;
+            vy = 1;
+            vd = 1;
+          }
+          const half = Math.max(gap - dd, 4) / 2;
+          const sx = (vx / vd) * half;
+          const sy = ((vy / vd) * half) / squash;
+          for (const m of bodies) {
+            const dir = m.row === a.row ? -1 : m.row === b.row ? 1 : 0;
+            if (!dir || !m.fixed) continue;
+            m.x += sx * dir;
+            m.y += sy * dir;
+            if (m.gx !== undefined) m.gx += sx * dir;
+            if (m.gy !== undefined) m.gy += sy * dir;
+          }
+          moved = true;
+          continue;
+        }
         const dx = b.x - a.x;
         const dy = (b.y - a.y) * squash;
         const d = Math.hypot(dx, dy);
         if (d >= gap - 0.5) continue;
         // 완전히 같은 자리면 번호에 따라 방향을 정한다
-        const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4);
-        const uy = d > 0.01 ? dy / d : Math.sin(i * 2.4);
+        let ux = d > 0.01 ? dx / d : Math.cos(i * 2.4);
+        let uy = d > 0.01 ? dy / d : Math.sin(i * 2.4);
+        // 줄에 선 핀과 부딪히면 줄 한가운데에서 멀어지는 쪽으로 민다.
+        // 핀 하나하나를 피하다가 줄 안쪽으로 밀려 들어가는 일을 막는다
+        const row = a.fixed ? a : b.fixed ? b : null;
+        if (row && row.gx !== undefined && row.gy !== undefined) {
+          const other = a.fixed ? b : a;
+          const ox = other.x - row.gx;
+          const oy = (other.y - row.gy) * squash;
+          const od = Math.hypot(ox, oy);
+          if (od > 0.01) {
+            const sign = a.fixed ? 1 : -1;
+            ux = (ox / od) * sign;
+            uy = (oy / od) * sign;
+          }
+        }
         // 한쪽이 줄에 서 있으면 다른 쪽이 전부 비킨다
-        const pushA = a.fixed ? 0 : b.fixed ? gap - d : (gap - d) / 2;
-        const pushB = b.fixed ? 0 : a.fixed ? gap - d : (gap - d) / 2;
+        // 줄에서 멀어지는 방향은 그 핀을 똑바로 등지는 방향이 아닐 수 있어서, 한 번에 조금이라도 확실히 움직이게 한다
+        const full = Math.max(gap - d, 4);
+        const pushA = a.fixed ? 0 : b.fixed ? full : (gap - d) / 2;
+        const pushB = b.fixed ? 0 : a.fixed ? full : (gap - d) / 2;
         a.x -= ux * pushA;
         a.y -= (uy * pushA) / squash;
         b.x += ux * pushB;
@@ -159,4 +223,31 @@ export function stackOpenZoom(stack: MapPlace[], zoom: number) {
   if (now < 0.5) return PINS.stack.openZoom;
   // 핀 너비의 2.6배쯤 벌어져 보이게
   return Math.min(PINS.stack.openZoom, Math.max(zoom + 1, zoom + Math.log2((PIN_W * 2.6) / now)));
+}
+
+/**
+ * 전국 화면에 큰 핀으로 보일 곳을 고른다. 기본은 tier 가 'big' 이 아닌 곳.
+ * PINS.balanceKinds 가 켜져 있으면 단계(top10, big)와 상관없이 큰 핀 전체에서 같은 수만큼 다시 고른다:
+ * 한 번에 하나씩, 지금까지 가장 적게 뽑힌 종류에서, 그 가운데 가장 적게 뽑힌 권역의 곳을 뽑는다.
+ * 종류는 핀 그림(산타, 순록, 트리, 마켓)으로 센다. 그래서 네 그림이 고르게 섞이고 권역도 고르게 퍼진다. 같은 조건이면 top10 을 먼저, 그다음은 파일 순서.
+ */
+export function farViewPins(featured: MapPlace[]): MapPlace[] {
+  const base = featured.filter((p) => p.tier !== 'big');
+  if (!PINS.balanceKinds || base.length === featured.length) return base;
+  const picked = new Set<MapPlace>();
+  const byKind = new Map<string, number>();
+  const byRegion = new Map<string, number>();
+  const count = (m: Map<string, number>, k: string) => m.get(k) ?? 0;
+  while (picked.size < base.length) {
+    const left = featured.filter((p) => !picked.has(p));
+    const fewestKind = Math.min(...left.map((p) => count(byKind, bigArt(p))));
+    const pool = left.filter((p) => count(byKind, bigArt(p)) === fewestKind);
+    const fewestRegion = Math.min(...pool.map((p) => count(byRegion, p.region)));
+    const next = pool.filter((p) => count(byRegion, p.region) === fewestRegion).sort((x, y) => Number(x.tier === 'big') - Number(y.tier === 'big'))[0];
+    if (!next) break;
+    picked.add(next);
+    byKind.set(bigArt(next), count(byKind, bigArt(next)) + 1);
+    byRegion.set(next.region, count(byRegion, next.region) + 1);
+  }
+  return featured.filter((p) => picked.has(p));
 }

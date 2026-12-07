@@ -20,7 +20,7 @@ const query = new URLSearchParams(window.location.search);
 export const EMBED = query.has('embed') && query.get('embed') !== '0';
 
 /** 선물 상자 뚜껑의 이름. {n} 자리에 큰 핀 개수가 들어간다 */
-export const PANEL_LABEL = 'SPH 추천 {n}곳';
+export const PANEL_LABEL = 'SPH 추천';
 
 /**
  * 핀이 보이는 방식을 정하는 값. 화면을 보면서 여기 숫자만 고치면 된다.
@@ -29,18 +29,24 @@ export const PINS = {
   /** 큰 핀 크기: fromZoom 이하에서는 min 배, toZoom 이상에서는 원래 크기 */
   bigScale: { min: 0.62, fromZoom: 6.5, toZoom: 9.5 },
   /**
-   * 같은 권역의 큰 핀이 너무 붙어 있을 때 (핀들이 화면에서 차지하는 폭이 핀 너비 × extentFactor 보다 좁을 때):
+   * 큰 핀끼리 겹칠 만큼 가까울 때 (권역과 상관없이):
    * - mode 'row': 그 자리에 나란히 세워 모두 보여 준다. rowGap 은 핀 사이 간격(핀 너비의 배수, 1 보다 작으면 조금씩 겹친다),
    *   rowMax 는 한 줄에 세우는 수(넘으면 줄을 나눈다)
-   * - mode 'fold': 대표 핀 하나와 숫자로 접는다. 누르면 그 권역으로 다가가 펼친다
+   * - mode 'fold': 대표 핀 하나와 숫자로 접는다. 누르면 그곳으로 다가가 펼친다
    * - mode 'off': 따로 손대지 않고 서로 밀어내기만 한다
    * openZoom 이상에서는 항상 제자리에 둔다.
    */
   stack: { mode: 'row' as 'row' | 'fold' | 'off', extentFactor: 1.5, openZoom: 11.5, rowGap: 0.86, rowMax: 3 },
   /** tier 가 'big' 인 큰 핀은 이 줌부터 큰 핀으로 보인다. 그 전(전국 화면)에는 작은 핀으로 묶음에 들어간다 */
   secondTierZoom: 8.5,
+  /**
+   * 전국 화면에서 종류 고르게 보이기: 단계(top10, big)와 상관없이 큰 핀 전체에서 top10 수만큼을
+   * 산타, 순록, 트리, 마켓 그림이 고르게 섞이고 권역도 고르게 퍼지도록 다시 고른다. 선물 상자 목록은 그대로 top10 이다.
+   * false 로 하면 전국 화면에 top10 만 보인다
+   */
+  balanceKinds: true,
   /** 큰 핀끼리 겹칠 때 화면에서만 벌리는 거리(px): 최소 간격, 실제 위치에서 최대로 미는 거리 */
-  spread: { gap: 66, maxShift: 64 },
+  spread: { gap: 66, maxShift: 90 },
   /**
    * 작은 핀 묶음: 묶는 반경, 이 줌을 넘으면 전부 낱개로 보이는 줌, 묶음의 모양.
    * style 은 'wreath'(리스 안에 숫자), 'ball'(장식 볼 안에 숫자), 'plain'(초록 동그라미에 숫자) 중 하나
