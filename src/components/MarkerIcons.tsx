@@ -39,7 +39,7 @@ function snowSvg() {
 const glint = (cx: number, cy: number, r: number) =>
   `M${cx} ${round(cy - r)}Q${cx} ${cy} ${round(cx + r)} ${cy}Q${cx} ${cy} ${cx} ${round(cy + r)}Q${cx} ${cy} ${round(cx - r)} ${cy}Q${cx} ${cy} ${cx} ${round(cy - r)}Z`;
 
-/** 별: 통통한 오각 별, 한가운데를 가르는 섬광(ic-flare), 옆에 뜨는 반짝이 두 개(ic-glint) */
+/** 별: 통통한 오각 별과 옆에 뜨는 작은 반짝이 하나(ic-glint) */
 function starSvg() {
   const cx = 11.4;
   const cy = 13;
@@ -48,13 +48,12 @@ function starSvg() {
     const r = i % 2 ? 4 : 8.4;
     return `${round(cx + r * Math.cos(a))} ${round(cy + r * Math.sin(a))}`;
   });
-  // 섬광은 지도 위 작은 핀에서만 움직임으로 보인다. 범례처럼 멈춰 있는 곳에서는 숨겨 둔다
-  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-star" d="M${points.join('L')}Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path class="ic-flare" d="${glint(cx, cy, 11.5)}" fill="#fff" opacity="0"/><path class="ic-glint ic-glint--a" d="${glint(19.4, 5.2, 4.3)}" fill="#fff"/><path class="ic-glint ic-glint--b" d="${glint(4.3, 19.6, 2.8)}" fill="#fff"/></svg>`;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-star" d="M${points.join('L')}Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path class="ic-glint" d="${glint(19.6, 5, 3.4)}" fill="#fff" opacity=".9"/></svg>`;
 }
 
 /** 전구: 살짝 기울인 트리 전구. 가운데(ic-core)가 밝아졌다 어두워진다 */
 const bulbSvg = () =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-18 12 12)"><rect x="9.2" y="1.4" width="5.6" height="4.6" rx="1.2" fill="#f3dc9a"/><path d="M9.2 3.6h5.6" stroke="#c9a54a" stroke-width=".9"/><path d="M12 5.4c4.7 0 6.9 4 6.9 7.6 0 4.8-3.6 9.6-6.9 9.6s-6.9-4.8-6.9-9.6c0-3.6 2.2-7.6 6.9-7.6z" fill="currentColor"/><ellipse class="ic-core" cx="12.4" cy="14.4" rx="3.5" ry="4.6" fill="#ffe2cf" opacity=".5"/><ellipse cx="8.9" cy="11" rx="1.4" ry="2.7" fill="#fff" opacity=".7" transform="rotate(14 8.9 11)"/></g></svg>`;
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-18 12 12)"><rect x="9.2" y="1.4" width="5.6" height="4.6" rx="1.2" fill="#f3dc9a"/><path d="M9.2 3.6h5.6" stroke="#c9a54a" stroke-width=".9"/><path d="M12 5.4c4.7 0 6.9 4 6.9 7.6 0 4.8-3.6 9.6-6.9 9.6s-6.9-4.8-6.9-9.6c0-3.6 2.2-7.6 6.9-7.6z" fill="currentColor"/><ellipse class="ic-core" cx="12.4" cy="14.4" rx="3.5" ry="4.6" fill="#ffe2cf" opacity=".3"/><ellipse cx="8.9" cy="11" rx="1.3" ry="2.5" fill="#fff" opacity=".38" transform="rotate(14 8.9 11)"/></g></svg>`;
 
 /**
  * 작은 핀 아이콘 (AdvancedMarkerElement 에 직접 넣는 DOM 용 SVG 문자열).

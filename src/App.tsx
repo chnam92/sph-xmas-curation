@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
-import { API_KEY, CUSTOM_MAP_ID, EMBED, PLACE_COUNT, featuredPlaces, smallPlaces } from './config';
+import { API_KEY, CUSTOM_MAP_ID, EMBED, PLACE_COUNT, featuredPlaces, panelPlaces, smallPlaces } from './config';
 import type { Category, MapPlace } from './types';
 import { XmasMap, type FlyRequest } from './components/XmasMap';
 import { GiftBox } from './components/GiftBox';
@@ -232,13 +232,13 @@ export default function App() {
         </div>
         {/* 인트로는 main 안에 둔다: 모달이 떠 있어도 main 랜드마크가 보조 기술에 남는다 */}
         {intro !== 'gone' && (
-          <Intro count={featuredPlaces.length} total={PLACE_COUNT} leaving={intro === 'leaving'} onStart={startTour} />
+          <Intro count={panelPlaces.length} total={PLACE_COUNT} leaving={intro === 'leaving'} onStart={startTour} />
         )}
       </main>
 
       <GiftBox
         inert={intro === 'show'}
-        places={featuredPlaces}
+        places={panelPlaces}
         filter={filter}
         open={drawerOpen}
         activeId={activeId}

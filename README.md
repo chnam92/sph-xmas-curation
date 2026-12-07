@@ -49,15 +49,17 @@ pnpm dev        # http://localhost:5173
 | `id` | 예 | 영문 소문자, 숫자, 하이픈. 공유 주소(`?place=id`)에 들어갑니다 |
 | `name` | 예 | 장소 이름 |
 | `category` | 예 | `restaurant`(식당), `cafe`(카페), `spot`(볼거리) |
-| `sub` | 아니요 | 볼거리의 세부 종류. 지금은 `market` 하나입니다 |
+| `sub` | 아니요 | 볼거리의 세부 종류. `market`(마켓), `department`(백화점·쇼핑몰), `festival`(축제·테마파크), `rink`(스케이트장·공원) |
 | `region` | 예 | `서울`, `경기·인천`, `강원`, `충청`, `전라`, `대구·경북`, `부산·울산·경남`, `제주` |
 | `featured` | 예 | `true`면 큰 핀, `false`면 작은 핀 |
+| `tier` | 아니요 | 큰 핀의 단계. `top10`은 전국 화면부터 보이고 선물 상자 목록에 나옵니다. `big`은 조금 확대하면 큰 핀으로 바뀌고 그 전에는 작은 핀입니다. 작은 핀은 `small` |
 | `lat`, `lng` | 예 | 좌표 |
 | `placeId` | 아니요 | Google Place ID. 비우면 작은 핀을 누를 때 이름으로 찾습니다 |
 | `start`, `end` | 아니요 | 기간이 정해진 행사만 `YYYY-MM-DD`로 적습니다. 늘 있는 장소는 비웁니다 |
 | `story` | 큰 핀 | 큰 핀을 눌렀을 때 열리는 이야기. `\n`으로 문단을 나눕니다 |
 | `note` | 아니요 | 시간, 예약 여부 같은 짧은 메모 |
 | `title`, `images`, `address` | 아니요 | 큰 핀 패널의 한 줄 카피, 사진 주소 목록, 주소 |
+| `nameOnCard` | 아니요 | 작은 핀 카드의 이름 표시. 비우면 사진 옆에 구글 장소 이름만 나옵니다. 핀 이름이 구글 장소 이름과 다르면 `both`(우리 이름을 제목으로, 구글 이름은 사진 옆에) 또는 `ours`(우리 이름만)를 적습니다 |
 
 핀 그림은 `category`와 `featured`에서 정해집니다.
 
@@ -71,14 +73,14 @@ pnpm dev        # http://localhost:5173
 
 기간은 방문자가 지도를 여는 날짜(한국 시간)로 판단합니다. `end` 다음 날부터 큰 핀은 흐려지면서 "종료"가 붙고, 작은 핀은 사라집니다. `start` 전에는 "12.18부터" 같은 표시가 붙습니다. 다시 배포하지 않아도 날짜가 지나면 바뀝니다. 주소 끝에 `?today=2026-12-26`을 붙이면 그 날짜의 지도를 미리 볼 수 있습니다.
 
-고친 뒤에는 `pnpm validate`로 검사합니다. 필수 값 누락, 종류와 권역 이름, 좌표 범위, 날짜 형식, id 중복은 오류로 빌드를 멈춥니다. 샘플 원고가 남은 큰 핀, 비어 있는 `placeId`, 권역별 큰 핀 수(서울 3곳, 나머지 1곳씩)가 다른 경우는 경고로 알려줍니다. `pnpm build`에도 같은 검사가 포함돼 있습니다.
+고친 뒤에는 `pnpm validate`로 검사합니다. 필수 값 누락, 종류와 권역 이름, 좌표 범위, 날짜 형식, id 중복은 오류로 빌드를 멈춥니다. 이야기가 비었거나 샘플 원고가 남은 큰 핀, 비어 있는 `placeId`, `top10`이 10곳이 아닌 경우는 경고로 알려줍니다. `pnpm build`에도 같은 검사가 포함돼 있습니다.
 
 ### 규칙과 수치를 고칠 곳
 
 | 고칠 것 | 파일 |
 |---|---|
 | 종류와 그림의 짝, 종류 이름, 권역 순서 | [src/lib/pinRules.ts](src/lib/pinRules.ts) |
-| 큰 핀 크기, 같은 권역 핀을 접는 기준, 묶음 반경과 모양(`wreath`, `ball`, `plain`), 끝난 행사 처리(`dim` 또는 `hide`) | [src/config.ts](src/config.ts)의 `PINS` |
+| 큰 핀 크기, 붙어 있는 같은 권역 핀을 보여 주는 방식(`row` 나란히, `fold` 접기, `off`), 묶음 반경과 모양(`wreath`, `ball`, `plain`), 끝난 행사 처리(`dim` 또는 `hide`) | [src/config.ts](src/config.ts)의 `PINS` |
 | 선물 상자 이름 | [src/config.ts](src/config.ts)의 `PANEL_LABEL` |
 | 작은 핀 아이콘 그림과 색 | [src/components/MarkerIcons.tsx](src/components/MarkerIcons.tsx), [src/styles.css](src/styles.css)의 `.dot--bulb` 등 |
 
@@ -139,7 +141,7 @@ src/
     Snowfall.tsx          눈 효과
   lib/
     pinRules.ts           종류와 그림의 짝, 권역, 기간 계산
-    pinLayout.ts          큰 핀 배치(줌에 따른 크기, 같은 권역 접기, 겹침 벌리기)
+    pinLayout.ts          큰 핀 배치(줌에 따른 크기, 같은 권역 핀 나란히 세우기, 겹침 벌리기)
     avoidPins.ts          작은 핀 묶음 계산과 큰 핀 자리 비키기
     projection.ts         좌표와 화면 픽셀 변환
     flyTo.ts              지도 이동 애니메이션

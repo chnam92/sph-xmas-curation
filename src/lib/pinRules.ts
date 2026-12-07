@@ -16,6 +16,9 @@ export const CATEGORY_ORDER: Category[] = ['restaurant', 'cafe', 'spot'];
 /** 세부 종류. big 이 있으면 큰 핀일 때 종류 그림 대신 이 그림을 쓴다 */
 export const SUBS: Record<SubKind, { label: string; big?: BigArt }> = {
   market: { label: '크리스마스 마켓', big: 'market' },
+  department: { label: '백화점·쇼핑몰' },
+  festival: { label: '축제·테마파크' },
+  rink: { label: '스케이트장·공원' },
 };
 
 /** 권역. 선물 상자 목록도 이 순서(북에서 남)로 나온다 */

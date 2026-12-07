@@ -11,6 +11,8 @@ const DOT = 30;
 /** 큰 핀 발끝과 그 아래로 비켜 놓은 작은 핀 사이 간격(px) */
 const FOOT_GAP = 3;
 
+const count = (list: { cluster: Cluster }[]) => list.reduce((sum, c) => sum + c.cluster.markers.length, 0);
+
 /** 묶음 크기(px): 장소 수가 10곳 미만, 30곳 미만, 그 이상일 때. 그림이 들어가는 모양은 조금 더 크다 */
 const BUBBLE_SIZES: Record<ClusterStyle, [number, number, number]> = {
   wreath: [44, 50, 54],
@@ -93,33 +95,75 @@ export class AvoidPinsAlgorithm extends SuperClusterAlgorithm {
       else covered.set(best, [{ cluster, ...p }]);
     }
 
-    /** 큰 핀 발밑(자리가 없으면 발 옆)에서 다른 큰 핀에 가려지지 않는 자리의 가운데 좌표 */
-    const footSpot = (pin: PinSlot, size: number) => {
+    // 이미 자리를 잡은 작은 핀과 묶음. 옮겨 놓는 묶음이 이것들 위에 올라가지 않게 한다
+    const taken = out.map((cluster) => {
+      const pos = cluster.position;
+      const p = toPx(pos.lat(), pos.lng(), zoom);
+      const single = cluster.markers.length === 1;
+      const half = (single ? DOT : bubbleSize(cluster.markers.length)) / 2;
+      return { x: p.x, y: single ? p.y - half : p.y, half };
+    });
+
+    const isFree = (x: number, y: number, half: number) =>
+      boxes.every((b) => x - half >= b.right || x + half <= b.left || y - half >= b.bottom || y + half <= b.top) &&
+      // 작은 것끼리는 살짝 닿는 정도까지는 둔다
+      taken.every((t) => Math.hypot(x - t.x, y - t.y) >= (half + t.half) * 0.85);
+
+    /**
+     * 큰 핀에 가려지지 않는 자리의 가운데 좌표.
+     * 먼저 그 핀의 발밑과 발 옆을 보고, 핀이 몰려 있어 거기도 막혀 있으면 원래 자리에서 가장 가까운 빈자리를 둘레로 찾는다.
+     */
+    const footSpot = (pin: PinSlot, size: number, from: { x: number; y: number }) => {
       const half = size / 2;
       const side = (PIN_W * pin.scale) / 2 + half - 6 * pin.scale;
-      const spots = [
+      const near = [
         { x: pin.x, y: pin.y + FOOT_GAP + half },
         { x: pin.x - side, y: pin.y - half },
         { x: pin.x + side, y: pin.y - half },
       ];
-      const free = spots.find((s) =>
-        boxes.every((b) => b.pin === pin || s.x - half >= b.right || s.x + half <= b.left || s.y - half >= b.bottom || s.y + half <= b.top),
-      );
-      return free ?? spots[0]!;
+      const free = near.find((s) => isFree(s.x, s.y, half));
+      if (free) return free;
+      for (let r = 12; r <= 140; r += 8) {
+        let best: { x: number; y: number } | null = null;
+        let bestDist = Infinity;
+        for (let deg = 0; deg < 360; deg += 20) {
+          const x = from.x + r * Math.cos((deg * Math.PI) / 180);
+          const y = from.y + r * Math.sin((deg * Math.PI) / 180);
+          if (!isFree(x, y, half)) continue;
+          // 같은 거리라면 그 핀에 가까운 쪽
+          const dist = Math.hypot(x - pin.x, y - pin.y);
+          if (dist < bestDist) {
+            best = { x, y };
+            bestDist = dist;
+          }
+        }
+        if (best) return best;
+      }
+      return near[0]!;
     };
 
     this.shifts.clear();
-    for (const [pin, list] of covered) {
+    // 장소가 많은 묶음부터 자리를 잡는다
+    const groups = [...covered].sort((a, b) => count(b[1]) - count(a[1]));
+    for (const [pin, list] of groups) {
       const markers = list.flatMap((c) => c.cluster.markers) as Marker[];
       const only = list[0];
       if (markers.length === 1 && only && markers[0]) {
         // 낱개 핀은 좌표 위에 서 있으므로 가운데가 좌표보다 반 칸 위다
-        const spot = footSpot(pin, DOT);
+        const spot = footSpot(pin, DOT, { x: only.x, y: only.y - DOT / 2 });
         this.shifts.set(markers[0], { x: Math.round(spot.x - only.x), y: Math.round(spot.y + DOT / 2 - only.y) });
         out.push(only.cluster);
+        taken.push({ ...spot, half: DOT / 2 });
       } else {
-        const spot = footSpot(pin, bubbleSize(markers.length));
+        // 여러 묶음을 합칠 때는 장소 수로 가중한 가운데를 원래 자리로 본다
+        const from = {
+          x: list.reduce((sum, c) => sum + c.x * c.cluster.markers.length, 0) / markers.length,
+          y: list.reduce((sum, c) => sum + c.y * c.cluster.markers.length, 0) / markers.length,
+        };
+        const size = bubbleSize(markers.length);
+        const spot = footSpot(pin, size, from);
         out.push(new Cluster({ markers, position: fromPx(spot.x, spot.y, zoom) }));
+        taken.push({ ...spot, half: size / 2 });
       }
     }
 

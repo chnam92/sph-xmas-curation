@@ -53,8 +53,7 @@ export function XmasMap({ featured, small, soloIcon, activeId, hoverId, fly, onS
     >
       <Camera fly={fly} />
       <SantaSleigh homeZoom={home.zoom} />
-      <SmallLayer places={small} pins={featured} soloIcon={soloIcon} dismissKey={fly?.nonce ?? 0} />
-      <FeaturedLayer places={featured} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
+      <PinLayers featured={featured} small={small} soloIcon={soloIcon} activeId={activeId} hoverId={hoverId} dismissKey={fly?.nonce ?? 0} onSelect={onSelect} />
     </GoogleMap>
   );
 }
@@ -116,6 +115,31 @@ function Camera({ fly }: { fly: FlyRequest | null }) {
   }, [map, fly]);
 
   return null;
+}
+
+/**
+ * 큰 핀과 작은 핀을 줌에 맞춰 나눈다.
+ * 전국 화면에서는 tier 가 'big' 인 큰 핀을 작은 핀으로 내려 묶음에 넣고, 조금 확대하면 큰 핀으로 올린다.
+ */
+function PinLayers({
+  featured,
+  small,
+  soloIcon,
+  activeId,
+  hoverId,
+  dismissKey,
+  onSelect,
+}: Pick<Props, 'featured' | 'small' | 'soloIcon' | 'activeId' | 'hoverId' | 'onSelect'> & { dismissKey: number }) {
+  const zoom = useStepZoom();
+  const far = zoom < PINS.secondTierZoom;
+  const big = useMemo(() => (far ? featured.filter((p) => p.tier !== 'big') : featured), [far, featured]);
+  const dots = useMemo(() => (far ? [...small, ...featured.filter((p) => p.tier === 'big')] : small), [far, featured, small]);
+  return (
+    <>
+      <SmallLayer places={dots} pins={big} soloIcon={soloIcon} dismissKey={dismissKey} />
+      <FeaturedLayer places={big} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
+    </>
+  );
 }
 
 // ───────── 큰 핀 ─────────
@@ -200,7 +224,7 @@ function BigPin({
     <AdvancedMarker
       position={{ lat: place.lat, lng: place.lng }}
       // 아래쪽(남쪽) 핀이 위쪽 핀을 덮게 한다
-      zIndex={active ? 400 : hover || hinted ? 300 : 100 + Math.round((39 - place.lat) * 20)}
+      zIndex={active ? 400 : hover || hinted ? 300 : 100 + Math.round((39 - place.lat) * 20) + (slot.lift ?? 0)}
       onClick={() => (stack ? onOpenStack(stack) : onSelect(place.id))}
       // 마커 자체가 버튼 역할이므로 이름은 마커에 준다 (title 을 쓰면 브라우저 기본 툴팁이 우리 말풍선과 겹친다)
       ref={(m) => m?.setAttribute('aria-label', label)}
@@ -302,7 +326,9 @@ async function resolvePlaceId(p: MapPlace) {
   return id;
 }
 
+/** 구글 장소 카드에 넣을 내용. 이름(gmp-place-name)은 사진 옆, 별점 위에 놓인다 */
 const KIT_CONTENT = [
+  'gmp-place-name',
   'gmp-place-media',
   'gmp-place-rating',
   'gmp-place-type',
@@ -317,7 +343,7 @@ const KIT_CONTENT = [
  */
 function buildPlaceCard(p: MapPlace, onClose: () => void, onSettled: () => void) {
   const root = document.createElement('div');
-  root.className = 'pcard';
+  root.className = `pcard${p.nameOnCard === 'both' ? ' pcard--both' : ''}`;
 
   const head = document.createElement('div');
   head.className = 'pcard__head';
@@ -384,6 +410,8 @@ function buildPlaceCard(p: MapPlace, onClose: () => void, onSettled: () => void)
     req.setAttribute('place', placeId);
     kit.append(req);
     for (const name of KIT_CONTENT) {
+      // 구글 장소 이름이 엉뚱하게 나오는 곳은 이름 자리를 비워 두고 우리 이름만 보여 준다
+      if (name === 'gmp-place-name' && p.nameOnCard === 'ours') continue;
       const el = document.createElement(name);
       if (name === 'gmp-place-media') el.setAttribute('lightbox-preferred', '');
       kit.append(el);
@@ -396,10 +424,12 @@ function buildPlaceCard(p: MapPlace, onClose: () => void, onSettled: () => void)
     const slow = window.setTimeout(() => {
       if (!statusLine.hidden) statusLine.textContent = '불러오는 데 시간이 걸리고 있어요.';
     }, 8000);
-    // 장소명은 우리 서체로 계속 보여 주고, 로딩 문구만 숨긴다
+    // 불러오는 동안에는 우리 이름을 보여 주다가, 다 불러오면 구글 카드의 이름(사진 옆)에 자리를 넘긴다.
+    // 핀 이름이 구글 장소 이름과 다른 곳(nameOnCard)은 우리 이름을 제목으로 계속 둔다
     kit.addEventListener('gmp-load', () => {
       window.clearTimeout(slow);
       statusLine.hidden = true;
+      if (!p.nameOnCard) status.hidden = true;
       // 사진과 글이 자리를 잡은 다음에 높이를 잰다
       requestAnimationFrame(onSettled);
     });

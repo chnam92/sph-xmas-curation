@@ -6,10 +6,9 @@ import { readFileSync } from 'node:fs';
 const file = new URL('../src/data/places.json', import.meta.url);
 // 아래 값은 src/lib/pinRules.ts 와 맞춰 둔다
 const CATEGORIES = ['restaurant', 'cafe', 'spot'];
-const SUBS = ['market'];
+const SUBS = ['market', 'department', 'festival', 'rink'];
+const TIERS = ['top10', 'big', 'small'];
 const REGIONS = ['서울', '경기·인천', '강원', '충청', '전라', '대구·경북', '부산·울산·경남', '제주'];
-/** 권역마다 두기로 한 큰 핀 수 (서울 3곳, 나머지 1곳씩) */
-const FEATURED_PER_REGION = { 서울: 3 };
 // 대한민국 범위 (제주 ~ 강원, 서해 ~ 독도)
 const LAT = [33, 39];
 const LNG = [124, 132];
@@ -72,6 +71,10 @@ for (const [i, p] of data.places.entries()) {
   }
   if (date(p.start) && date(p.end) && p.start > p.end) errors.push(`${where}: start(${p.start}) 가 end(${p.end}) 보다 늦습니다`);
 
+  if (!blank(p.tier) && !TIERS.includes(p.tier)) errors.push(`${where}: tier "${p.tier}" 는 비워 두거나 ${TIERS.join(', ')} 중 하나여야 합니다`);
+  if (!blank(p.nameOnCard) && !['both', 'ours'].includes(p.nameOnCard))
+    errors.push(`${where}: nameOnCard "${p.nameOnCard}" 는 비워 두거나 both, ours 중 하나여야 합니다`);
+
   for (const key of ['placeId', 'story', 'note', 'title', 'address']) {
     if (p[key] !== undefined && typeof p[key] !== 'string') errors.push(`${where}: ${key} 는 글자여야 합니다`);
   }
@@ -92,11 +95,8 @@ for (const [i, p] of data.places.entries()) {
   }
 }
 
-for (const region of REGIONS) {
-  const want = FEATURED_PER_REGION[region] ?? 1;
-  const have = featuredByRegion.get(region) ?? 0;
-  if (have !== want) warnings.push(`큰 핀 수: [${region}] 정한 수는 ${want}곳, 지금은 ${have}곳입니다`);
-}
+const top = data.places.filter((p) => p.tier === 'top10').length;
+if (top && top !== 10) warnings.push(`tier 가 top10 인 곳이 ${top}곳입니다 (선물 상자 목록에 모두 나옵니다)`);
 
 if (warnings.length) {
   console.warn(`places.json 경고 ${warnings.length}건 (확인이 필요한 곳)`);

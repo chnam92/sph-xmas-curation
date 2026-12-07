@@ -609,7 +609,7 @@ gmp-advanced-marker .pin {
   color: #ffd35c;
 }
 
-/* 짙은 초록 장식 볼: 위쪽이 살짝 밝고 크림색 테두리를 두른다. 바탕은 모든 종류가 같다 */
+/* 짙은 초록 동그라미에 크림색 테두리. 광택 없이 평평하게 칠한다. 바탕은 모든 종류가 같다 */
 .dot__icon {
   position: relative;
   display: block;
@@ -618,22 +618,10 @@ gmp-advanced-marker .pin {
   height: 100%;
   padding: 4.5px;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 26%, #2d7c56 0%, #1e5b3f 52%, #184b34 100%);
+  background: var(--pine);
   border: 1.5px solid var(--paper);
-  box-shadow: 0 2px 6px rgba(var(--shadow), 0.3);
+  box-shadow: 0 2px 5px rgba(var(--shadow), 0.24);
   transition: filter 0.2s, border-color 0.2s;
-}
-
-/* 아이콘 뒤의 불빛. 아이콘 색으로 번졌다 잦아든다 */
-.dot__icon::before {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  border-radius: 50%;
-  background: radial-gradient(circle, currentColor 0%, transparent 68%);
-  opacity: 0.3;
-  animation: dot-glow 2.4s ease-in-out infinite;
-  animation-delay: var(--d, 0s);
 }
 
 .dot__icon svg {
@@ -644,57 +632,52 @@ gmp-advanced-marker .pin {
   overflow: visible;
 }
 
-/* 눈꽃: 천천히 돌고, 공 안에 눈이 조금 내린다 (스노볼).
-   작은 흰 점 다섯 개를 배경 무늬로 깔고 아래로 흘린다. 무늬 한 칸이 공 안쪽 크기와 같아서 끊김 없이 되풀이된다 */
+/* 움직임은 모두 느리고 작게 둔다: 번쩍이지 않고 숨 쉬는 정도 */
+
+/* 눈꽃: 아주 천천히 돌고, 동그라미 안에 눈이 조금 내린다.
+   흐린 흰 점 다섯 개를 배경 무늬로 깔고 아래로 흘린다. 무늬 한 칸만큼 내려가면 처음과 같아져 끊김 없이 되풀이된다 */
 .dot--snow .dot__icon::before {
-  --fall: 25px; /* 공 안쪽 크기: 30px - 테두리 3px - 안쪽 여백 2px */
-  opacity: 1;
+  --fall: 25px;
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
   background-image:
-    radial-gradient(circle at 20% 14%, rgba(255, 255, 255, 0.95) 0 1.1px, transparent 1.7px),
-    radial-gradient(circle at 80% 34%, rgba(255, 255, 255, 0.85) 0 0.9px, transparent 1.5px),
-    radial-gradient(circle at 12% 66%, rgba(255, 255, 255, 0.8) 0 0.9px, transparent 1.5px),
-    radial-gradient(circle at 60% 6%, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.4px),
-    radial-gradient(circle at 86% 84%, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px);
+    radial-gradient(circle at 20% 14%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 80% 34%, rgba(255, 255, 255, 0.45) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 12% 66%, rgba(255, 255, 255, 0.45) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 60% 6%, rgba(255, 255, 255, 0.4) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 86% 84%, rgba(255, 255, 255, 0.5) 0 0.9px, transparent 1.5px);
   background-size: var(--fall) var(--fall);
-  animation: dot-snowfall 3.8s linear infinite;
+  animation: dot-snowfall 6s linear infinite;
   animation-delay: var(--d, 0s);
 }
 
 .dot--snow .dot__icon svg {
-  animation: dot-drift 14s linear infinite;
+  animation: dot-drift 28s linear infinite;
   animation-delay: var(--d, 0s);
 }
 
-/* 별: 커졌다 작아지면서 한가운데에 섬광이 스치고, 옆의 반짝이가 번갈아 뜬다 */
+/* 별: 살짝 커졌다 작아지고, 옆의 작은 반짝이 하나가 천천히 떴다 진다 */
 .dot__icon .ic-star,
-.dot__icon .ic-flare,
 .dot__icon .ic-glint {
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .dot--star .dot__icon .ic-star {
-  animation: dot-twinkle 2.4s ease-in-out infinite;
-  animation-delay: var(--d, 0s);
-}
-
-.dot--star .dot__icon .ic-flare {
-  animation: dot-flare 2.4s ease-out infinite;
+  animation: dot-twinkle 3.4s ease-in-out infinite;
   animation-delay: var(--d, 0s);
 }
 
 .dot--star .dot__icon .ic-glint {
-  animation: dot-glint 2.4s ease-in-out infinite;
-  animation-delay: calc(var(--d, 0s) + 0.25s);
+  animation: dot-glint 3.4s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
 }
 
-.dot--star .dot__icon .ic-glint--b {
-  animation-delay: calc(var(--d, 0s) + 1.3s);
-}
-
-/* 전구: 가운데가 밝아졌다 어두워진다 */
+/* 전구: 가운데 불빛이 은은하게 밝아졌다 잦아든다 */
 .dot--bulb .dot__icon .ic-core {
-  animation: dot-lit 2.4s ease-in-out infinite;
+  animation: dot-lit 3.6s ease-in-out infinite;
   animation-delay: var(--d, 0s);
 }
 
@@ -1006,6 +989,10 @@ gmp-advanced-marker .pin {
   color: var(--ink-soft);
 }
 
+.pcard__status[hidden] {
+  display: none;
+}
+
 .pcard__status b {
   font-family: var(--font-display);
   font-size: 16.5px;
@@ -1031,8 +1018,14 @@ gmp-advanced-marker .pin {
   --gmp-mat-color-on-neutral-container: var(--ink-soft);
   --gmp-mat-color-outline-decorative: transparent;
   --gmp-mat-font-family: 'Pretendard Variable', Pretendard, sans-serif;
-  --gmp-mat-font-title-small: 400 17.5px/1.35 'Jua', sans-serif;
+  /* 이름 한 줄의 높이를 오른쪽 바로가기 버튼(40px)과 같게 해서 둘의 가운데가 맞게 한다 */
+  --gmp-mat-font-title-small: 400 17px/40px 'Jua', sans-serif;
   --gmp-mat-font-body-small: 400 12.5px/1.45 'Pretendard Variable', Pretendard, sans-serif;
+}
+
+/* 우리 이름을 제목으로 둔 카드에서는 사진 옆 구글 장소 이름을 한 단계 작게 */
+.pcard--both gmp-place-details-compact {
+  --gmp-mat-font-title-small: 600 14px/40px 'Pretendard Variable', Pretendard, sans-serif;
 }
 
 .pcard__dir {
@@ -1834,28 +1827,17 @@ gmp-advanced-marker .pin {
   50% { opacity: 1; transform: scale(1.08); }
 }
 /* 작은 핀의 움직임 */
-@keyframes dot-glow {
-  0%, 100% { opacity: 0.14; }
-  50% { opacity: 0.6; }
-}
 @keyframes dot-lit {
   0%, 100% { opacity: 0.1; }
-  50% { opacity: 0.85; }
+  50% { opacity: 0.5; }
 }
 @keyframes dot-twinkle {
-  0%, 100% { transform: scale(0.88); }
-  45% { transform: scale(1.1); }
-  60% { transform: scale(1); }
-}
-@keyframes dot-flare {
-  0%, 30% { transform: scale(0.2) rotate(0deg); opacity: 0; }
-  45% { transform: scale(1) rotate(0deg); opacity: 0.95; }
-  62% { transform: scale(0.55) rotate(45deg); opacity: 0; }
-  100% { transform: scale(0.2) rotate(45deg); opacity: 0; }
+  0%, 100% { transform: scale(0.94); opacity: 0.88; }
+  50% { transform: scale(1.04); opacity: 1; }
 }
 @keyframes dot-glint {
-  0%, 100% { transform: scale(0.35) rotate(0deg); opacity: 0.25; }
-  50% { transform: scale(1.1) rotate(45deg); opacity: 1; }
+  0%, 100% { transform: scale(0.45); opacity: 0; }
+  50% { transform: scale(1); opacity: 0.9; }
 }
 @keyframes dot-drift {
   to { transform: rotate(360deg); }

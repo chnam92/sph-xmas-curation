@@ -29,10 +29,16 @@ export const PINS = {
   /** 큰 핀 크기: fromZoom 이하에서는 min 배, toZoom 이상에서는 원래 크기 */
   bigScale: { min: 0.62, fromZoom: 6.5, toZoom: 9.5 },
   /**
-   * 같은 권역의 큰 핀 접기: 핀들이 화면에서 차지하는 폭이 (핀 너비 × extentFactor) 보다 좁으면
-   * 대표 핀 하나와 숫자로 접는다. openZoom 이상에서는 항상 펼친다. extentFactor 를 0 으로 하면 접지 않는다.
+   * 같은 권역의 큰 핀이 너무 붙어 있을 때 (핀들이 화면에서 차지하는 폭이 핀 너비 × extentFactor 보다 좁을 때):
+   * - mode 'row': 그 자리에 나란히 세워 모두 보여 준다. rowGap 은 핀 사이 간격(핀 너비의 배수, 1 보다 작으면 조금씩 겹친다),
+   *   rowMax 는 한 줄에 세우는 수(넘으면 줄을 나눈다)
+   * - mode 'fold': 대표 핀 하나와 숫자로 접는다. 누르면 그 권역으로 다가가 펼친다
+   * - mode 'off': 따로 손대지 않고 서로 밀어내기만 한다
+   * openZoom 이상에서는 항상 제자리에 둔다.
    */
-  stack: { extentFactor: 1.5, openZoom: 11.5 },
+  stack: { mode: 'row' as 'row' | 'fold' | 'off', extentFactor: 1.5, openZoom: 11.5, rowGap: 0.86, rowMax: 3 },
+  /** tier 가 'big' 인 큰 핀은 이 줌부터 큰 핀으로 보인다. 그 전(전국 화면)에는 작은 핀으로 묶음에 들어간다 */
+  secondTierZoom: 8.5,
   /** 큰 핀끼리 겹칠 때 화면에서만 벌리는 거리(px): 최소 간격, 실제 위치에서 최대로 미는 거리 */
   spread: { gap: 66, maxShift: 64 },
   /**
@@ -65,6 +71,8 @@ export const featuredPlaces = all
       Number(a.p.status === 'ended') - Number(b.p.status === 'ended') || regionRank(a.p) - regionRank(b.p) || a.i - b.i,
   )
   .map(({ p }) => p);
+/** 선물 상자 목록: tier 가 'top10' 인 큰 핀. 단계를 적지 않은 데이터라면 큰 핀 전부 */
+export const panelPlaces = featuredPlaces.some((p) => p.tier === 'top10') ? featuredPlaces.filter((p) => p.tier === 'top10') : featuredPlaces;
 /** 작은 핀 */
 export const smallPlaces = all.filter((p) => !p.featured && shown(p));
 /** 지도에 보이는 전체 장소 수 */
