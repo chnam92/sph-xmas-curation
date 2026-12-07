@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
-import { API_KEY, CUSTOM_MAP_ID, ambientPlaces, curatedPlaces } from './config';
-import type { CuratedPlace } from './types';
+import { API_KEY, CUSTOM_MAP_ID, EMBED, PLACE_COUNT, featuredPlaces, smallPlaces } from './config';
+import type { Category, MapPlace } from './types';
 import { XmasMap, type FlyRequest } from './components/XmasMap';
 import { GiftBox } from './components/GiftBox';
+import { FilterBar } from './components/FilterBar';
 import { detailShiftX, isMobile, measure } from './lib/viewport';
+import { CATEGORIES, kindLabel } from './lib/pinRules';
 import { DetailPanel } from './components/DetailPanel';
 import { Snowfall } from './components/Snowfall';
 import { CtaModal, Intro } from './components/Overlays';
@@ -12,8 +14,11 @@ import { useBgm } from './lib/useBgm';
 
 const initialPlaceId = () => {
   const id = new URLSearchParams(window.location.search).get('place');
-  return id && curatedPlaces.some((p) => p.id === id) ? id : null;
+  return id && featuredPlaces.some((p) => p.id === id) ? id : null;
 };
+
+/** 끼워 넣기 모드의 "크게 보기" 가 여는 주소: 같은 지도의 전체 화면 */
+const FULL_URL = `${window.location.origin}${window.location.pathname}`;
 
 /** 이 폭보다 좁으면 상세 패널과 열린 선물 상자가 함께 놓일 자리가 없다 */
 const SIDE_BY_SIDE_MIN_WIDTH = 1100;
@@ -31,7 +36,7 @@ const panelOffset = (detailOpen: boolean, drawerOpen: boolean) => {
   if (!detailOpen) return { x: 0, y: boxLift };
   // 모바일: 상단 바 아래 ~ 바텀 시트 위 사이의 보이는 영역 가운데에 마커가 오도록
   const h = window.innerHeight;
-  const topbarBottom = measure('.topbar', 'offsetHeight', 110);
+  const topbarBottom = measure('.topbar', 'offsetHeight', 142);
   const sheetTop = h * (1 - SHEET_MAX_RATIO);
   const visibleMid = (topbarBottom + sheetTop) / 2 + PIN_HALF_HEIGHT;
   const mapMid = measure('.stage', 'offsetHeight', h - 52) / 2;
@@ -40,10 +45,13 @@ const panelOffset = (detailOpen: boolean, drawerOpen: boolean) => {
 
 export default function App() {
   const shared = useRef(initialPlaceId()).current;
-  const [intro, setIntro] = useState<'show' | 'leaving' | 'gone'>(shared ? 'gone' : 'show');
+  // 글 안에 끼워 넣었을 때는 인트로 없이 바로 지도를 보여 준다
+  const [intro, setIntro] = useState<'show' | 'leaving' | 'gone'>(shared || EMBED ? 'gone' : 'show');
   const [activeId, setActiveId] = useState<string | null>(shared);
   const [detailOpen, setDetailOpen] = useState(!!shared);
   const [hoverId, setHoverId] = useState<string | null>(null);
+  /** 종류 버튼으로 골라 보는 종류. null 이면 전체 */
+  const [filter, setFilter] = useState<Category | null>(null);
   // 선물 상자: 닫힌 채로 시작한다. 사용자가 뚜껑을 눌러야 열린다
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerOpenRef = useRef(drawerOpen);
@@ -57,7 +65,10 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [authFailed, setAuthFailed] = useState(false);
 
-  const activePlace = useMemo(() => curatedPlaces.find((p) => p.id === activeId) ?? null, [activeId]);
+  const activePlace = useMemo(() => featuredPlaces.find((p) => p.id === activeId) ?? null, [activeId]);
+  // 종류 버튼을 누르면 큰 핀과 작은 핀을 함께 거른다
+  const featured = useMemo(() => (filter ? featuredPlaces.filter((p) => p.category === filter) : featuredPlaces), [filter]);
+  const small = useMemo(() => (filter ? smallPlaces.filter((p) => p.category === filter) : smallPlaces), [filter]);
 
   useEffect(() => {
     (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => setAuthFailed(true);
@@ -80,6 +91,9 @@ export default function App() {
     // 모바일·좁은 창에서는 상세 패널과 겹치므로 상자를 닫는다
     const keepDrawer = drawerOpenRef.current && window.innerWidth >= SIDE_BY_SIDE_MIN_WIDTH;
     setDrawerOpen(keepDrawer);
+    // 골라 보는 종류가 아닌 장소를 목록에서 고르면, 그 핀이 보이도록 종류 선택을 푼다
+    const category = featuredPlaces.find((p) => p.id === id)?.category;
+    setFilter((f) => (f && category && f !== category ? null : f));
     setActiveId(id);
     setDetailOpen(true);
     setFly((f) => ({ id, nonce: (f?.nonce ?? 0) + 1, offset: panelOffset(true, keepDrawer) }));
@@ -87,18 +101,24 @@ export default function App() {
 
   const closeDetail = useCallback(() => setDetailOpen(false), []);
 
+  const changeFilter = (next: Category | null) => {
+    setFilter(next);
+    // 열어 둔 이야기의 핀이 사라지는 종류를 고르면 패널도 닫는다
+    if (next && activePlace && activePlace.category !== next) setDetailOpen(false);
+  };
+
   const showAll = () => {
     setDetailOpen(false);
     setActiveId(null);
     setFly((f) => ({ id: null, nonce: (f?.nonce ?? 0) + 1, offset: panelOffset(false, drawerOpen) }));
   };
 
-  const share = useCallback(async (place: CuratedPlace) => {
+  const share = useCallback(async (place: MapPlace) => {
     const url = `${window.location.origin}${window.location.pathname}?place=${place.id}`;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     try {
       if (coarse && navigator.share) {
-        await navigator.share({ title: place.name, text: place.title, url });
+        await navigator.share({ title: place.name, text: place.title || kindLabel(place), url });
         return;
       }
       await navigator.clipboard.writeText(url);
@@ -127,15 +147,20 @@ export default function App() {
         ? 'VITE_GOOGLE_MAP_ID 가 없어 기본 지도로 표시 중입니다.'
         : '';
 
+  const appClass = ['app', intro !== 'show' && 'is-started', detailOpen && 'has-detail', EMBED && 'is-embed']
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className={`app${intro !== 'show' ? ' is-started' : ''}${detailOpen ? ' has-detail' : ''}`}>
+    <div className={appClass}>
       <main className="stage">
         {/* main 자체는 랜드마크로 남기고, 인트로가 떠 있는 동안 그 안의 내용만 막는다 */}
         <div className="stage__body" inert={intro === 'show'}>
           <APIProvider apiKey={API_KEY} language="ko" region="KR" libraries={['marker']}>
             <XmasMap
-              curated={curatedPlaces}
-              ambient={ambientPlaces}
+              featured={featured}
+              small={small}
+              soloIcon={filter ? CATEGORIES[filter].small : null}
               activeId={activeId}
               hoverId={hoverId}
               fly={fly}
@@ -146,43 +171,57 @@ export default function App() {
           <header className="topbar">
             <div className="topbar__brand">
               <h1 className="sr-only">구글 지도로 보는 크리스마스 가볼 만한 곳</h1>
-              <p className="garland">
-                <span className="garland__text">SPH × Google Maps Platform</span>
-                <span className="garland__leaves" aria-hidden="true" />
-                <svg className="garland__bow" viewBox="0 0 40 26" aria-hidden="true">
-                  <path d="M20 9 C13 -2 2 0 2 7 C2 14 13 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
-                  <path d="M20 9 C27 -2 38 0 38 7 C38 14 27 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
-                  <path d="M18 11 L13 24 L17 21 L19 25 L20 12 L21 25 L23 21 L27 24 L22 11Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.2" strokeLinejoin="round" />
-                  <circle cx="20" cy="9" r="3.6" fill="#e8434c" stroke="#8f1f27" strokeWidth="1.2" />
-                </svg>
-              </p>
+              {/* 글 안에 끼워 넣었을 때는 이름표를 빼서 지도 자리를 넓힌다 */}
+              {!EMBED && (
+                <p className="garland">
+                  <span className="garland__text">SPH × Google Maps Platform</span>
+                  <span className="garland__leaves" aria-hidden="true" />
+                  <svg className="garland__bow" viewBox="0 0 40 26" aria-hidden="true">
+                    <path d="M20 9 C13 -2 2 0 2 7 C2 14 13 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
+                    <path d="M20 9 C27 -2 38 0 38 7 C38 14 27 13 20 9Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.4" />
+                    <path d="M18 11 L13 24 L17 21 L19 25 L20 12 L21 25 L23 21 L27 24 L22 11Z" fill="#c8323b" stroke="#8f1f27" strokeWidth="1.2" strokeLinejoin="round" />
+                    <circle cx="20" cy="9" r="3.6" fill="#e8434c" stroke="#8f1f27" strokeWidth="1.2" />
+                  </svg>
+                </p>
+              )}
             </div>
-            <div className="topbar__tools">
-              <button type="button" className="chip" onClick={showAll}>
-                전체 보기
-              </button>
-              <button type="button" className="chip" aria-pressed={snow} onClick={() => setSnow((s) => !s)}>
-                <span className="chip__dot" aria-hidden="true" />눈 {snow ? '끄기' : '켜기'}
-              </button>
-              <button
-                type="button"
-                className="chip chip--music"
-                aria-pressed={bgm.on}
-                aria-label={`배경 음악 ${bgm.on ? '끄기' : '켜기'}`}
-                onClick={bgm.toggle}
-              >
-                <span className="chip__eq" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span className="chip__label" aria-hidden="true">
-                  음악 {bgm.on ? '끄기' : '켜기'}
-                </span>
-              </button>
-              <button type="button" className="chip chip--cta" onClick={() => setCtaOpen(true)}>
-                우리 브랜드 지도 만들기
-              </button>
+            <div className="topbar__side">
+              <div className="topbar__tools">
+                <button type="button" className="chip" onClick={showAll}>
+                  전국 보기
+                </button>
+                {EMBED ? (
+                  <a className="chip" href={FULL_URL} target="_blank" rel="noreferrer">
+                    크게 보기
+                  </a>
+                ) : (
+                  <>
+                    <button type="button" className="chip" aria-pressed={snow} onClick={() => setSnow((s) => !s)}>
+                      <span className="chip__dot" aria-hidden="true" />눈 {snow ? '끄기' : '켜기'}
+                    </button>
+                    <button
+                      type="button"
+                      className="chip chip--music"
+                      aria-pressed={bgm.on}
+                      aria-label={`배경 음악 ${bgm.on ? '끄기' : '켜기'}`}
+                      onClick={bgm.toggle}
+                    >
+                      <span className="chip__eq" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span className="chip__label" aria-hidden="true">
+                        음악 {bgm.on ? '끄기' : '켜기'}
+                      </span>
+                    </button>
+                  </>
+                )}
+                <button type="button" className="chip chip--cta" onClick={() => setCtaOpen(true)}>
+                  우리 브랜드 지도 만들기
+                </button>
+              </div>
+              <FilterBar value={filter} onChange={changeFilter} />
             </div>
           </header>
 
@@ -192,12 +231,15 @@ export default function App() {
           <DetailPanel place={activePlace} open={detailOpen} onClose={closeDetail} onShare={share} />
         </div>
         {/* 인트로는 main 안에 둔다: 모달이 떠 있어도 main 랜드마크가 보조 기술에 남는다 */}
-        {intro !== 'gone' && <Intro count={curatedPlaces.length} leaving={intro === 'leaving'} onStart={startTour} />}
+        {intro !== 'gone' && (
+          <Intro count={featuredPlaces.length} total={PLACE_COUNT} leaving={intro === 'leaving'} onStart={startTour} />
+        )}
       </main>
 
       <GiftBox
         inert={intro === 'show'}
-        places={curatedPlaces}
+        places={featuredPlaces}
+        filter={filter}
         open={drawerOpen}
         activeId={activeId}
         onToggle={() => setDrawerOpen((o) => !o)}

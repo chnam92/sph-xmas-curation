@@ -1,9 +1,14 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { CuratedPlace } from '../types';
+import { PANEL_LABEL } from '../config';
+import { bigArt, kindLabel } from '../lib/pinRules';
+import type { Category, MapPlace } from '../types';
 import { MarkerIcon } from './MarkerIcons';
 
 interface Props {
-  places: CuratedPlace[];
+  /** 큰 핀 전체 (권역 순서) */
+  places: MapPlace[];
+  /** 종류 버튼으로 골라 보는 중이면 그 종류. 다른 종류의 카드는 흐리게 둔다 */
+  filter: Category | null;
   open: boolean;
   activeId: string | null;
   onToggle: () => void;
@@ -14,7 +19,7 @@ interface Props {
 }
 
 /** 추천 리스트. 화면 아래에 놓인 선물 상자: 뚜껑을 누르면 열리면서 장소 카드가 나온다 */
-export function GiftBox({ places, open, activeId, onToggle, onSelect, onHover, inert }: Props) {
+export function GiftBox({ places, filter, open, activeId, onToggle, onSelect, onHover, inert }: Props) {
   const listRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
@@ -34,7 +39,7 @@ export function GiftBox({ places, open, activeId, onToggle, onSelect, onHover, i
           aria-controls="top10-list"
           onClick={onToggle}
         >
-          <span className="giftbox__label">추천 TOP {places.length}</span>
+          <span className="giftbox__label">{PANEL_LABEL.replace('{n}', String(places.length))}</span>
           <svg className="giftbox__bow" viewBox="0 0 84 44" aria-hidden="true">
             <path d="M42 30 C30 4 6 0 5 14 C4 28 26 34 42 30Z" fill="#ffc857" stroke="#c98f1d" strokeWidth="2" />
             <path d="M42 30 C54 4 78 0 79 14 C80 28 58 34 42 30Z" fill="#ffc857" stroke="#c98f1d" strokeWidth="2" />
@@ -59,30 +64,44 @@ export function GiftBox({ places, open, activeId, onToggle, onSelect, onHover, i
 
         <div className="giftbox__body" inert={!open}>
           <ol id="top10-list" className="giftbox__list" ref={listRef}>
-            {places.map((p, i) => (
-              <li key={p.id} className="spot-cell" data-id={p.id} style={{ '--i': i } as CSSProperties}>
-                <button
-                  type="button"
-                  className={`spot spot--c${i % 3}${p.id === activeId ? ' is-active' : ''}`}
-                  aria-current={p.id === activeId ? 'true' : undefined}
-                  onClick={() => onSelect(p.id)}
-                  // 터치에서는 떠날 때 이벤트가 오지 않아 강조가 남으므로 마우스일 때만 반응한다
-                  onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(p.id)}
-                  onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
-                  onFocus={() => onHover(p.id)}
-                  onBlur={() => onHover(null)}
-                >
-                  <span className="spot__art" aria-hidden="true">
-                    <MarkerIcon type={p.markerIconType} />
-                  </span>
-                  <span className="spot__text">
-                    <span className="spot__cat">{p.category}</span>
-                    <strong className="spot__name">{p.name}</strong>
-                    <span className="spot__copy">{p.title}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
+            {places.map((p, i) => {
+              const cls = [
+                'spot',
+                `spot--${p.category}`,
+                p.id === activeId && 'is-active',
+                p.status === 'ended' && 'is-ended',
+                filter && p.category !== filter && 'is-dim',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <li key={p.id} className="spot-cell" data-id={p.id} style={{ '--i': i } as CSSProperties}>
+                  <button
+                    type="button"
+                    className={cls}
+                    aria-current={p.id === activeId ? 'true' : undefined}
+                    onClick={() => onSelect(p.id)}
+                    // 터치에서는 떠날 때 이벤트가 오지 않아 강조가 남으므로 마우스일 때만 반응한다
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && onHover(p.id)}
+                    onPointerLeave={(e) => e.pointerType === 'mouse' && onHover(null)}
+                    onFocus={() => onHover(p.id)}
+                    onBlur={() => onHover(null)}
+                  >
+                    <span className="spot__art" aria-hidden="true">
+                      <MarkerIcon type={bigArt(p)} />
+                    </span>
+                    <span className="spot__text">
+                      <span className="spot__cat">
+                        {p.region}
+                        {p.status === 'ended' && <em>종료</em>}
+                      </span>
+                      <strong className="spot__name">{p.name}</strong>
+                      <span className="spot__copy">{p.title || kindLabel(p)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import data from './data/places.json';
-import type { AmbientPlace, CuratedPlace } from './types';
+import { REGIONS, statusOf, todayInSeoul } from './lib/pinRules';
+import type { DecorArt, MapPlace, Place } from './types';
 
 export const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? '';
 export const CUSTOM_MAP_ID = import.meta.env.VITE_GOOGLE_MAP_ID ?? '';
@@ -10,10 +11,74 @@ export const COLOR_SCHEME: 'LIGHT' | 'DARK' =
 /** 도입 문의: SPH 홈페이지의 문의 페이지로 보낸다 */
 export const CONTACT_URL = 'https://sphinfo.com/contact';
 
-export const curatedPlaces = data.curatedPlaces as CuratedPlace[];
-export const ambientPlaces = data.ambientPlaces as AmbientPlace[];
+const query = new URLSearchParams(window.location.search);
 
-/** 첫 화면·전체 보기에서 한눈에 담는 범위: 대한민국 전체(백령도·마라도·독도 포함) */
+/**
+ * 블로그 글 안에 끼워 넣는 모드 (주소 끝에 ?embed=1).
+ * 인트로와 이름표, 눈·음악 버튼을 빼고, 글을 읽다가 스크롤이 지도에 잡히지 않게 한다.
+ */
+export const EMBED = query.has('embed') && query.get('embed') !== '0';
+
+/** 선물 상자 뚜껑의 이름. {n} 자리에 큰 핀 개수가 들어간다 */
+export const PANEL_LABEL = 'SPH 추천 {n}곳';
+
+/**
+ * 핀이 보이는 방식을 정하는 값. 화면을 보면서 여기 숫자만 고치면 된다.
+ */
+export const PINS = {
+  /** 큰 핀 크기: fromZoom 이하에서는 min 배, toZoom 이상에서는 원래 크기 */
+  bigScale: { min: 0.62, fromZoom: 6.5, toZoom: 9.5 },
+  /**
+   * 같은 권역의 큰 핀 접기: 핀들이 화면에서 차지하는 폭이 (핀 너비 × extentFactor) 보다 좁으면
+   * 대표 핀 하나와 숫자로 접는다. openZoom 이상에서는 항상 펼친다. extentFactor 를 0 으로 하면 접지 않는다.
+   */
+  stack: { extentFactor: 1.5, openZoom: 11.5 },
+  /** 큰 핀끼리 겹칠 때 화면에서만 벌리는 거리(px): 최소 간격, 실제 위치에서 최대로 미는 거리 */
+  spread: { gap: 66, maxShift: 64 },
+  /** 작은 핀 묶음: 묶는 반경과, 이 줌을 넘으면 전부 낱개로 보이는 줌 */
+  cluster: { radius: 64, maxZoom: 15 },
+  /** 끝난 행사: 큰 핀은 흐리게 두고 "종료" 표시('dim'), 작은 핀은 숨김('hide'). 둘 다 'dim' | 'hide' */
+  endedBig: 'dim' as 'dim' | 'hide',
+  endedSmall: 'hide' as 'dim' | 'hide',
+};
+
+/** 미리 보기용: 주소에 ?today=2026-12-26 을 붙이면 그 날짜의 지도를 볼 수 있다 */
+const todayParam = query.get('today');
+export const TODAY = todayParam && /^\d{4}-\d{2}-\d{2}$/.test(todayParam) ? todayParam : todayInSeoul();
+
+const all: MapPlace[] = (data.places as Place[]).map((p) => ({ ...p, status: statusOf(p, TODAY) }));
+const shown = (p: MapPlace) => p.status !== 'ended' || (p.featured ? PINS.endedBig : PINS.endedSmall) === 'dim';
+const regionRank = (p: Place) => {
+  const i = REGIONS.indexOf(p.region);
+  return i < 0 ? REGIONS.length : i;
+};
+
+/** 큰 핀: 권역 순서, 같은 권역 안에서는 파일에 적은 순서. 끝난 행사는 맨 뒤 */
+export const featuredPlaces = all
+  .filter((p) => p.featured && shown(p))
+  .map((p, i) => ({ p, i }))
+  .sort(
+    (a, b) =>
+      Number(a.p.status === 'ended') - Number(b.p.status === 'ended') || regionRank(a.p) - regionRank(b.p) || a.i - b.i,
+  )
+  .map(({ p }) => p);
+/** 작은 핀 */
+export const smallPlaces = all.filter((p) => !p.featured && shown(p));
+/** 지도에 보이는 전체 장소 수 */
+export const PLACE_COUNT = featuredPlaces.length + smallPlaces.length;
+
+/**
+ * 지도 장식: 누를 수 없는 그림. 핀으로 쓰지 않는 눈사람과 선물 상자를 바다 위 섬에 세워 둔다.
+ * 전국 화면 근처에서만 보인다. 빼려면 배열을 비우면 된다.
+ */
+export const MAP_DECOR: { art: DecorArt; lat: number; lng: number }[] = [
+  { art: 'snowman', lat: 37.5, lng: 130.86 }, // 울릉도
+  { art: 'gift', lat: 34.68, lng: 125.42 }, // 흑산도
+];
+/** 이 줌보다 확대하면 장식을 숨긴다 */
+export const DECOR_HIDE_ZOOM = 9.5;
+
+/** 첫 화면·전국 보기에서 한눈에 담는 범위: 대한민국 전체(백령도·마라도·독도 포함) */
 export const HOME_BOUNDS = { south: 33.05, west: 124.55, north: 38.7, east: 131.95 };
 /**
  * 전체 보기에서 루돌프 썰매가 도는 길 (위도, 경도). 경유지를 부드러운 곡선으로 이어 한 바퀴 돈다.

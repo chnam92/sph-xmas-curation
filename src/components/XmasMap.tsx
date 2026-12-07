@@ -1,31 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdvancedMarker, Map as GoogleMap, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
-import { MarkerClusterer, SuperClusterAlgorithm } from '@googlemaps/markerclusterer';
-import { COLOR_SCHEME, MAP_BOUNDS, MAP_ID, SPOT_ZOOM } from '../config';
+import { MarkerClusterer, MarkerClustererEvents } from '@googlemaps/markerclusterer';
+import { COLOR_SCHEME, DECOR_HIDE_ZOOM, EMBED, MAP_BOUNDS, MAP_DECOR, MAP_ID, PINS, SPOT_ZOOM, featuredPlaces } from '../config';
+import { AvoidPinsAlgorithm, bubbleSize } from '../lib/avoidPins';
 import { cancelFly, flyTo } from '../lib/flyTo';
 import { homeCamera, initialHomeCamera } from '../lib/homeView';
-import { detailShiftX, isMobile, isModalOpen } from '../lib/viewport';
-import type { AmbientPlace, CuratedPlace } from '../types';
-import { AMBIENT_SVG, MarkerIcon } from './MarkerIcons';
+import { layoutBigPins, pinScale, stackOpenZoom, type PinSlot } from '../lib/pinLayout';
+import { CATEGORIES, CATEGORY_ORDER, bigArt, kindLabel, periodText, smallIcon, statusBadge, statusText } from '../lib/pinRules';
+import { stepZoom, toPx } from '../lib/projection';
+import { detailShiftX, isMobile, isModalOpen, measure } from '../lib/viewport';
+import type { MapPlace, SmallIcon } from '../types';
+import { MarkerIcon, SMALL_SVG } from './MarkerIcons';
 import { SantaSleigh } from './SantaSleigh';
 
 export interface FlyRequest {
-  /** null 이면 전체 보기로 복귀 */
+  /** null 이면 전국 보기로 복귀 */
   id: string | null;
   nonce: number;
   offset: { x: number; y: number };
 }
 
 interface Props {
-  curated: CuratedPlace[];
-  ambient: AmbientPlace[];
+  /** 지금 보여 줄 큰 핀과 작은 핀 (종류 버튼으로 거른 뒤) */
+  featured: MapPlace[];
+  small: MapPlace[];
+  /** 한 종류만 보는 중이면 그 종류의 작은 핀 아이콘. 묶음 동그라미에 같이 그린다 */
+  soloIcon: SmallIcon | null;
   activeId: string | null;
   hoverId: string | null;
   fly: FlyRequest | null;
   onSelect: (id: string) => void;
 }
 
-export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: Props) {
+export function XmasMap({ featured, small, soloIcon, activeId, hoverId, fly, onSelect }: Props) {
   // 첫 화면은 대한민국 전체가 한눈에 들어오게 맞춘다
   const home = useMemo(initialHomeCamera, []);
   return (
@@ -38,15 +45,17 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
       // 대한민국 전체를 화면에 꼭 맞추려면 7.24 같은 소수 줌이 필요하다 (래스터 지도에서는 무시된다)
       isFractionalZoomEnabled
       restriction={MAP_RESTRICTION}
-      gestureHandling="greedy"
+      // 글 안에 끼워 넣었을 때는 페이지 스크롤이 지도에 잡히지 않게 한다 (Ctrl+휠, 두 손가락으로 확대)
+      gestureHandling={EMBED ? 'cooperative' : 'greedy'}
       disableDefaultUI
       clickableIcons={false}
       className="map"
     >
-      <Camera curated={curated} fly={fly} />
+      <Camera fly={fly} />
       <SantaSleigh homeZoom={home.zoom} />
-      <AmbientLayer places={ambient} dismissKey={fly?.nonce ?? 0} />
-      <CuratedLayer places={curated} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
+      <DecorLayer />
+      <SmallLayer places={small} pins={featured} soloIcon={soloIcon} dismissKey={fly?.nonce ?? 0} />
+      <FeaturedLayer places={featured} activeId={activeId} hoverId={hoverId} onSelect={onSelect} />
     </GoogleMap>
   );
 }
@@ -54,102 +63,29 @@ export function XmasMap({ curated, ambient, activeId, hoverId, fly, onSelect }: 
 // 범위 밖으로는 끌거나 축소할 수 없다. 화면이 범위보다 넓으면 범위 전체가 보이는 데서 축소가 멈춘다.
 const MAP_RESTRICTION = { latLngBounds: MAP_BOUNDS, strictBounds: false };
 
-const NO_SHIFT = { x: 0, y: 0 };
-const PIN_MIN_GAP = 58; // 마커끼리 이만큼(px)은 떨어져 보이게
-const PIN_MAX_SHIFT = 84; // 실제 위치에서 이 이상은 밀지 않는다
-
-/**
- * 낮은 줌에서 서로 겹치는 메인 마커를 화면상으로만 살짝 벌린다.
- * 줌에 따른 픽셀 좌표로 서로 밀어내고, 실제 위치와의 차이(px)를 돌려준다. 확대하면 0 이 된다.
- */
-function spreadOffsets(places: CuratedPlace[], zoom: number) {
-  const scale = 256 * Math.pow(2, zoom);
-  type Pt = { x: number; y: number };
-  const base: Pt[] = places.map((p) => {
-    const s = Math.sin((p.lat * Math.PI) / 180);
-    return { x: ((p.lng + 180) / 360) * scale, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale };
-  });
-  const pos = base.map((b) => ({ ...b }));
-  for (let pass = 0; pass < 24; pass++) {
-    let moved = false;
-    for (const [i, a] of pos.entries()) {
-      for (const b of pos.slice(i + 1)) {
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d = Math.hypot(dx, dy);
-        if (d >= PIN_MIN_GAP) continue;
-        const push = (PIN_MIN_GAP - d) / 2;
-        // 완전히 같은 자리면 번호에 따라 방향을 정한다
-        const ux = d > 0.01 ? dx / d : Math.cos(i * 2.4);
-        const uy = d > 0.01 ? dy / d : Math.sin(i * 2.4);
-        a.x -= ux * push;
-        a.y -= uy * push;
-        b.x += ux * push;
-        b.y += uy * push;
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  return pos.map((p, i) => {
-    const origin = base[i] ?? p;
-    let x = p.x - origin.x;
-    let y = p.y - origin.y;
-    const m = Math.hypot(x, y);
-    if (m > PIN_MAX_SHIFT) {
-      x *= PIN_MAX_SHIFT / m;
-      y *= PIN_MAX_SHIFT / m;
-    }
-    return { x: Math.round(x), y: Math.round(y) };
-  });
-}
-
-function CuratedLayer({
-  places,
-  activeId,
-  hoverId,
-  onSelect,
-}: {
-  places: CuratedPlace[];
-  activeId: string | null;
-  hoverId: string | null;
-  onSelect: (id: string) => void;
-}) {
+/** 지금 줌을 0.25 단위로 끊은 값. 이동 애니메이션 중 매 프레임 다시 그리지 않게 한다 */
+function useStepZoom() {
   const map = useMap();
-  // 이동 애니메이션 중 매 프레임 다시 그리지 않도록 줌을 0.25 단위로 끊어 쓴다
-  const [zoom, setZoom] = useState(() => initialHomeCamera().zoom);
+  const [zoom, setZoom] = useState(() => stepZoom(initialHomeCamera().zoom));
 
   useEffect(() => {
     if (!map) return;
     const read = () => {
       const z = map.getZoom();
-      if (z != null) setZoom(Math.round(z * 4) / 4);
+      if (z != null) setZoom(stepZoom(z));
     };
     read();
     const l = map.addListener('zoom_changed', read);
     return () => l.remove();
   }, [map]);
 
-  const shifts = useMemo(() => spreadOffsets(places, zoom), [places, zoom]);
-
-  return (
-    <>
-      {places.map((p, i) => (
-        <CuratedMarker
-          key={p.id}
-          place={p}
-          index={i}
-          shift={shifts[i] ?? NO_SHIFT}
-          active={p.id === activeId}
-          hinted={p.id === hoverId}
-          onSelect={onSelect}
-        />
-      ))}
-    </>
-  );
+  return zoom;
 }
 
-function Camera({ curated, fly }: { curated: CuratedPlace[]; fly: FlyRequest | null }) {
+/** 데스크톱에서 오른쪽 상세 패널이 열려 있으면 그만큼 왼쪽으로 비켜 놓을 거리 */
+const detailOffsetX = () => (!isMobile() && document.querySelector('.detail.is-open') !== null ? detailShiftX() : 0);
+
+function Camera({ fly }: { fly: FlyRequest | null }) {
   const map = useMap();
 
   useEffect(() => {
@@ -175,51 +111,122 @@ function Camera({ curated, fly }: { curated: CuratedPlace[]; fly: FlyRequest | n
       flyTo(map, home.center, home.zoom);
       return;
     }
-    const p = curated.find((c) => c.id === fly.id);
+    // 종류 버튼으로 가려 둔 장소도 찾을 수 있게 전체 큰 핀에서 찾는다
+    const p = featuredPlaces.find((c) => c.id === fly.id);
     if (p) flyTo(map, { lat: p.lat, lng: p.lng }, SPOT_ZOOM, fly.offset);
-  }, [map, fly, curated]);
+  }, [map, fly]);
 
   return null;
 }
 
-function CuratedMarker({
-  place,
+// ───────── 큰 핀 ─────────
+
+function FeaturedLayer({
+  places,
+  activeId,
+  hoverId,
+  onSelect,
+}: {
+  places: MapPlace[];
+  activeId: string | null;
+  hoverId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const map = useMap();
+  const zoom = useStepZoom();
+  const slots = useMemo(() => layoutBigPins(places, zoom), [places, zoom]);
+
+  /** 접힌 묶음을 누르면 그 권역으로 다가가 핀을 펼친다 */
+  const openStack = (stack: MapPlace[]) => {
+    if (!map) return;
+    const lat = stack.reduce((s, p) => s + p.lat, 0) / stack.length;
+    const lng = stack.reduce((s, p) => s + p.lng, 0) / stack.length;
+    flyTo(map, { lat, lng }, stackOpenZoom(stack, map.getZoom() ?? zoom), { x: detailOffsetX(), y: 0 });
+  };
+
+  return (
+    <>
+      {slots.map((slot, i) => {
+        const ids = slot.stack?.map((p) => p.id) ?? [slot.place.id];
+        return (
+          <BigPin
+            key={slot.place.id}
+            slot={slot}
+            index={i}
+            active={activeId !== null && ids.includes(activeId)}
+            hinted={hoverId !== null && ids.includes(hoverId)}
+            onSelect={onSelect}
+            onOpenStack={openStack}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function BigPin({
+  slot,
   index,
-  shift,
   active,
   hinted,
   onSelect,
+  onOpenStack,
 }: {
-  place: CuratedPlace;
+  slot: PinSlot;
   index: number;
-  /** 겹침을 피하려고 화면상으로 비켜 놓는 거리(px) */
-  shift: { x: number; y: number };
   active: boolean;
   hinted: boolean;
   onSelect: (id: string) => void;
+  onOpenStack: (stack: MapPlace[]) => void;
 }) {
   const [hover, setHover] = useState(false);
-  const cls = ['pin', `pin--${place.markerIconType}`, active && 'is-active', (hover || hinted) && 'is-hover']
+  const { place, stack } = slot;
+  const art = bigArt(place);
+  // 접혀 있는 동안에는 숫자만 보여 주고, 기간 딱지는 펼친 뒤에 보여 준다
+  const flag = stack ? '' : statusBadge(place);
+  const status = statusText(place);
+  const cls = [
+    'pin',
+    `pin--${art}`,
+    stack && 'is-stack',
+    !stack && place.status === 'ended' && 'is-ended',
+    active && 'is-active',
+    (hover || hinted) && 'is-hover',
+  ]
     .filter(Boolean)
     .join(' ');
+  const label = stack ? `${place.region} 추천 ${stack.length}곳, 눌러서 펼치기` : `${place.name} 상세 보기`;
 
   return (
     <AdvancedMarker
       position={{ lat: place.lat, lng: place.lng }}
-      zIndex={active ? 400 : hover || hinted ? 300 : 100 + index}
-      onClick={() => onSelect(place.id)}
+      // 아래쪽(남쪽) 핀이 위쪽 핀을 덮게 한다
+      zIndex={active ? 400 : hover || hinted ? 300 : 100 + Math.round((39 - place.lat) * 20)}
+      onClick={() => (stack ? onOpenStack(stack) : onSelect(place.id))}
       // 마커 자체가 버튼 역할이므로 이름은 마커에 준다 (title 을 쓰면 브라우저 기본 툴팁이 우리 말풍선과 겹친다)
-      ref={(m) => m?.setAttribute('aria-label', `${place.name} 상세 보기`)}
+      ref={(m) => m?.setAttribute('aria-label', label)}
     >
       <div
         className={cls}
-        style={{ '--i': index, translate: `${shift.x}px ${shift.y}px` } as React.CSSProperties}
+        style={{ '--i': index, '--s': slot.scale, translate: `${slot.dx}px ${slot.dy}px` } as React.CSSProperties}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
       >
         <span className="pin__tip">
-          <small>{place.category}</small>
-          {place.name}
+          {stack ? (
+            <>
+              <small>{place.region}</small>
+              추천 {stack.length}곳 펼치기
+            </>
+          ) : (
+            <>
+              <small>
+                {kindLabel(place)}
+                {status && ` · ${status}`}
+              </small>
+              {place.name}
+            </>
+          )}
         </span>
         <span className="pin__body">
           <span className="pin__halo" />
@@ -227,53 +234,84 @@ function CuratedMarker({
           <span className="pin__spark pin__spark--b" />
           <span className="pin__spark pin__spark--c" />
           <span className="pin__art">
-            <MarkerIcon type={place.markerIconType} />
+            <MarkerIcon type={art} />
           </span>
         </span>
+        {stack && (
+          <span className="pin__count" aria-hidden="true">
+            {stack.length}
+          </span>
+        )}
+        {flag && (
+          <span className="pin__flag" aria-hidden="true">
+            {flag}
+          </span>
+        )}
       </div>
     </AdvancedMarker>
   );
 }
 
-const AMBIENT_KINDS = ['snow', 'bulb', 'star'] as const;
-const BULB_COLORS = ['#ffc857', '#ff6b70', '#7fd6a4'];
+// ───────── 지도 장식 (누를 수 없다) ─────────
 
-function buildAmbientEl(place: AmbientPlace, i: number) {
-  const kind = AMBIENT_KINDS[i % AMBIENT_KINDS.length] ?? 'snow';
+function DecorLayer() {
+  const zoom = useStepZoom();
+  if (zoom >= DECOR_HIDE_ZOOM) return null;
+  return (
+    <>
+      {MAP_DECOR.map((d) => (
+        <AdvancedMarker key={`${d.art}-${d.lat}-${d.lng}`} position={{ lat: d.lat, lng: d.lng }} zIndex={1}>
+          <div className="decor" style={{ '--s': pinScale(zoom) } as React.CSSProperties} aria-hidden="true">
+            <MarkerIcon type={d.art} />
+          </div>
+        </AdvancedMarker>
+      ))}
+    </>
+  );
+}
+
+// ───────── 작은 핀 ─────────
+
+type SmallMarker = google.maps.marker.AdvancedMarkerElement;
+
+/** 말풍선과 카드에 쓰는 한 줄: "카페 · 브런치 카페", 기간이 걸린 곳은 "크리스마스 마켓 · 12월 24일부터 열려요" */
+const smallCaption = (p: MapPlace) => [kindLabel(p), statusText(p) || p.note].filter(Boolean).join(' · ');
+
+function buildSmallEl(place: MapPlace, i: number) {
+  const icon = smallIcon(place);
   const el = document.createElement('div');
-  el.className = `dot dot--${kind}`;
-  if (kind === 'bulb') el.style.setProperty('--c', BULB_COLORS[i % BULB_COLORS.length] ?? '#ffc857');
+  el.className = `dot dot--${icon}${place.status !== 'open' ? ` is-${place.status}` : ''}`;
   el.style.setProperty('--d', `${(i * 0.37) % 3}s`);
 
-  const icon = document.createElement('span');
-  icon.className = 'dot__icon';
-  icon.innerHTML = AMBIENT_SVG[kind];
+  const glyph = document.createElement('span');
+  glyph.className = 'dot__icon';
+  glyph.innerHTML = SMALL_SVG[icon];
 
   const tip = document.createElement('span');
   tip.className = 'dot__tip';
   const name = document.createElement('b');
   name.textContent = place.name;
-  tip.append(name);
-  if (place.shortTag) {
-    const tag = document.createElement('span');
-    tag.textContent = place.shortTag;
-    tip.append(tag);
-  }
-  el.append(tip, icon);
+  const caption = document.createElement('span');
+  caption.textContent = smallCaption(place);
+  tip.append(name, caption);
+
+  el.append(tip, glyph);
   return el;
 }
 
 const placeIdCache = new Map<string, string | null>();
 
-/** JSON 에 placeId 가 있으면 그대로 쓰고, 없으면 이름+좌표로 한 번만 조회한다 (ID 만 요청) */
-async function resolvePlaceId(p: AmbientPlace) {
+/** JSON 에 placeId 가 있으면 그대로 쓰고, 없으면 이름으로 좌표 둘레만 한 번 찾는다 (ID 만 요청) */
+async function resolvePlaceId(p: MapPlace) {
   if (p.placeId) return p.placeId;
   if (placeIdCache.has(p.id)) return placeIdCache.get(p.id) ?? null;
   const { Place } = (await google.maps.importLibrary('places')) as google.maps.PlacesLibrary;
+  // 이름이 비슷한 다른 동네의 가게가 잡히지 않게, 좌표에서 200m 남짓 안에서만 찾는다
+  const d = 0.002;
   const { places } = await Place.searchByText({
     textQuery: p.name,
     fields: ['id'],
-    locationBias: { lat: p.lat, lng: p.lng },
+    locationRestriction: { south: p.lat - d, north: p.lat + d, west: p.lng - d * 1.25, east: p.lng + d * 1.25 },
     maxResultCount: 1,
     language: 'ko',
     region: 'kr',
@@ -292,8 +330,8 @@ const KIT_CONTENT = [
   'gmp-place-open-now-status',
 ];
 
-/** 서브 마커 위에 뜨는 장소 카드. 본문은 Places UI Kit(Place Details Compact) 이 채운다 */
-function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
+/** 작은 핀 위에 뜨는 장소 카드. 본문은 Places UI Kit(Place Details Compact) 이 채우고, 그 아래에 우리 메모를 붙인다 */
+function buildPlaceCard(p: MapPlace, onClose: () => void) {
   const root = document.createElement('div');
   root.className = 'pcard';
 
@@ -301,7 +339,10 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
   head.className = 'pcard__head';
   const tag = document.createElement('span');
   tag.className = 'pcard__tag';
-  tag.textContent = p.shortTag ?? '크리스마스 스팟';
+  const tagIcon = document.createElement('i');
+  tagIcon.className = `dot--${smallIcon(p)}`;
+  tagIcon.innerHTML = SMALL_SVG[smallIcon(p)];
+  tag.append(tagIcon, kindLabel(p));
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'pcard__close';
@@ -320,10 +361,17 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
   status.className = 'pcard__status';
   const statusName = document.createElement('b');
   statusName.textContent = p.name;
-  const statusText = document.createElement('span');
-  statusText.textContent = '장소 정보를 불러오는 중…';
-  status.append(statusName, statusText);
+  const statusLine = document.createElement('span');
+  statusLine.textContent = '장소 정보를 불러오는 중…';
+  status.append(statusName, statusLine);
   body.append(status);
+
+  // 기간과 메모: 구글 장소 정보에는 없는, 우리가 확인한 내용
+  const memo = [statusText(p) || periodText(p), p.note].filter(Boolean).join(' · ');
+  const note = document.createElement('p');
+  note.className = 'pcard__note';
+  note.textContent = memo;
+  note.hidden = !memo;
 
   const dir = document.createElement('a');
   dir.className = 'pcard__dir';
@@ -334,12 +382,13 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
   dir.rel = 'noreferrer';
   dir.textContent = '길찾기';
 
-  root.append(head, body, dir);
+  root.append(head, body, note, dir);
 
   const fail = (msg: string) => {
     body.querySelector('gmp-place-details-compact')?.remove();
-    statusText.hidden = false;
-    statusText.textContent = msg;
+    statusLine.hidden = false;
+    // 구글 정보가 없어도 주소는 보여 준다
+    statusLine.textContent = p.address ? `${p.address} (${msg})` : msg;
   };
 
   const show = (placeId: string) => {
@@ -360,16 +409,16 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
     kit.append(attribution);
     // 응답이 없을 때 "불러오는 중" 이 계속 남지 않게 한다
     const slow = window.setTimeout(() => {
-      if (!statusText.hidden) statusText.textContent = '불러오는 데 시간이 걸리고 있어요.';
+      if (!statusLine.hidden) statusLine.textContent = '불러오는 데 시간이 걸리고 있어요.';
     }, 8000);
     // 장소명은 우리 서체로 계속 보여 주고, 로딩 문구만 숨긴다
     kit.addEventListener('gmp-load', () => {
       window.clearTimeout(slow);
-      statusText.hidden = true;
+      statusLine.hidden = true;
     });
     kit.addEventListener('gmp-error', () => {
       window.clearTimeout(slow);
-      fail('장소 정보를 불러오지 못했어요.');
+      fail('장소 정보를 불러오지 못했어요');
     });
     body.append(kit);
   };
@@ -377,91 +426,175 @@ function buildPlaceCard(p: AmbientPlace, onClose: () => void) {
   return { root, show, fail };
 }
 
-function AmbientLayer({ places, dismissKey }: { places: AmbientPlace[]; dismissKey: number }) {
+/** 카드(약 250px)와 그 아래 꼬리·핀까지의 높이. 카드가 상단 바 밑으로 들어가지 않게 지도를 내릴 때 쓴다 */
+const CARD_STACK = 320;
+
+/** 장소 카드가 위로 펼쳐질 자리를 두고 핀을 화면 가운데보다 얼마나 아래에 둘지(px) */
+function cardDrop(map: google.maps.Map) {
+  const h = map.getDiv().offsetHeight;
+  const need = measure('.topbar', 'offsetHeight', 100) + CARD_STACK;
+  // 화면이 낮으면(블로그에 끼워 넣었을 때) 핀을 더 아래로 내린다. 다만 지도 아래 끝 밖으로는 내리지 않는다
+  return Math.max(100, Math.min(need, h - 28) - h / 2);
+}
+
+/** 묶음을 누르면 그 안의 장소가 흩어져 보일 만큼 다가간다 */
+function zoomToCluster(map: google.maps.Map, bounds: google.maps.LatLngBounds) {
+  const zoom = map.getZoom() ?? 10;
+  const ne = bounds.getNorthEast();
+  const sw = bounds.getSouthWest();
+  const a = toPx(ne.lat(), ne.lng(), zoom);
+  const b = toPx(sw.lat(), sw.lng(), zoom);
+  const span = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const div = map.getDiv();
+  const room = Math.min(div.offsetWidth, div.offsetHeight) * 0.5;
+  // 같은 자리에 겹친 곳은 묶음이 풀리는 줌까지만 간다
+  const limit = PINS.cluster.maxZoom + 1.5;
+  const target = span < 1 ? limit : zoom + Math.log2(room / span);
+  flyTo(map, bounds.getCenter().toJSON(), Math.min(limit, Math.max(zoom + 1, target)), { x: detailOffsetX(), y: 0 });
+}
+
+function SmallLayer({
+  places,
+  pins,
+  soloIcon,
+  dismissKey,
+}: {
+  places: MapPlace[];
+  /** 지금 보이는 큰 핀. 작은 핀과 묶음이 이 핀들에 가려지지 않게 비킨다 */
+  pins: MapPlace[];
+  soloIcon: SmallIcon | null;
+  dismissKey: number;
+}) {
   const map = useMap();
   const markerLib = useMapsLibrary('marker');
   const closeRef = useRef<() => void>(() => {});
+  const pinsRef = useRef(pins);
+  const refreshRef = useRef<() => void>(() => {});
 
-  // 메인 큐레이션으로 이동하면 열려 있던 장소 카드는 닫는다
+  // 큰 핀으로 이동하면 열려 있던 장소 카드는 닫는다
   useEffect(() => closeRef.current(), [dismissKey]);
+
+  // 큰 핀 구성이 바뀌면 비켜 놓은 자리를 다시 계산한다
+  useEffect(() => {
+    pinsRef.current = pins;
+    refreshRef.current();
+  }, [pins]);
 
   useEffect(() => {
     if (!map || !markerLib) return;
     let openEl: HTMLElement | null = null;
-    let openKey: string | null = null;
+    let openMarker: SmallMarker | null = null;
+    let cardRoot: HTMLElement | null = null;
     let token = 0;
     const popup = new markerLib.AdvancedMarkerElement({ zIndex: 500, gmpClickable: true });
+
+    const algorithm = new AvoidPinsAlgorithm({ radius: PINS.cluster.radius, maxZoom: PINS.cluster.maxZoom }, (zoom) =>
+      layoutBigPins(pinsRef.current, zoom),
+    );
 
     const close = () => {
       token++;
       popup.map = null;
       openEl?.classList.remove('is-open');
       openEl = null;
-      openKey = null;
+      openMarker = null;
+      cardRoot = null;
     };
     closeRef.current = close;
 
-    const showCard = (key: string, p: AmbientPlace, el: HTMLElement | null) => {
+    /** 큰 핀 발밑으로 옮겨진 핀이면 카드도 같은 만큼 옮긴다 */
+    const followShift = () => {
+      if (!cardRoot || !openMarker) return;
+      const shift = algorithm.shifts.get(openMarker);
+      cardRoot.style.translate = shift ? `${shift.x}px ${shift.y}px` : '';
+    };
+
+    /** 작은 핀: 카드를 띄우고, 장소 ID 로 구글 장소 정보를 채운다 */
+    const open = async (p: MapPlace, marker: SmallMarker, el: HTMLElement) => {
+      if (openMarker === marker) return close();
       close();
-      openKey = key;
+      openMarker = marker;
       openEl = el;
-      el?.classList.add('is-open');
+      el.classList.add('is-open');
       const card = buildPlaceCard(p, close);
+      cardRoot = card.root;
+      followShift();
       const pos = { lat: p.lat, lng: p.lng };
       popup.content = card.root;
       popup.position = pos;
       popup.map = map;
       // 카드가 위로 펼쳐지므로 장소를 화면 중심보다 아래에 두고, 상세 패널이 열려 있으면 그만큼 왼쪽으로 비킨다
-      const detailOpen = !isMobile() && document.querySelector('.detail.is-open') !== null;
-      flyTo(map, pos, map.getZoom() ?? 13, { x: detailOpen ? detailShiftX() : 0, y: -100 });
-      return { card, mine: ++token };
-    };
-
-    /** 서브 마커: 이름으로 장소 ID 를 찾아 카드에 채운다 */
-    const open = async (p: AmbientPlace, el: HTMLElement) => {
-      if (openKey === p.id) return close();
-      const { card, mine } = showCard(p.id, p, el);
+      flyTo(map, pos, map.getZoom() ?? 13, { x: detailOffsetX(), y: -cardDrop(map) });
+      const mine = ++token;
       try {
         // Places 라이브러리(장소 카드 요소 포함)는 첫 화면에 필요 없어서, 카드를 처음 열 때 받는다
         const [id] = await Promise.all([resolvePlaceId(p), google.maps.importLibrary('places')]);
         if (mine !== token) return;
         if (id) card.show(id);
-        else card.fail('Google 지도에서 이 장소를 찾지 못했어요.');
+        else card.fail('Google 지도에 등록되지 않은 곳이에요');
       } catch {
-        if (mine === token) card.fail('장소 정보를 불러오지 못했어요.');
+        if (mine === token) card.fail('장소 정보를 불러오지 못했어요');
       }
     };
 
+    const placeOf = new Map<SmallMarker, MapPlace>();
     const markers = places.map((p, i) => {
-      const el = buildAmbientEl(p, i);
+      const el = buildSmallEl(p, i);
       const m = new markerLib.AdvancedMarkerElement({
         position: { lat: p.lat, lng: p.lng },
         content: el,
         gmpClickable: true,
         zIndex: 10,
       });
+      placeOf.set(m, p);
       // 마커 자체가 버튼 역할이므로 이름은 마커에 준다
-      m.setAttribute('aria-label', p.shortTag ? `${p.name}, ${p.shortTag}` : p.name);
-      el.addEventListener('mouseenter', () => (m.zIndex = 50));
+      m.setAttribute('aria-label', `${p.name}, ${smallCaption(p)}`);
+      // 말풍선이 큰 핀에 가려지지 않게, 올려 둔 동안에는 큰 핀보다 위에 그린다
+      el.addEventListener('mouseenter', () => (m.zIndex = 450));
       el.addEventListener('mouseleave', () => (m.zIndex = 10));
-      m.addEventListener('gmp-click', () => void open(p, el));
+      m.addEventListener('gmp-click', () => void open(p, m, el));
       return m;
     });
 
     const clusterer = new MarkerClusterer({
       map,
       markers,
-      algorithm: new SuperClusterAlgorithm({ radius: 64, maxZoom: 12 }),
+      algorithm,
+      onClusterClick: (_event, cluster, clusterMap) => {
+        if (cluster.bounds) zoomToCluster(clusterMap, cluster.bounds);
+      },
       renderer: {
-        render: ({ count, position }) => {
+        render: (cluster) => {
+          const count = cluster.count;
+          // 종류별 개수: "식당 3 · 카페 5 · 볼거리 2"
+          const parts = CATEGORY_ORDER.map((c) => {
+            const n = cluster.markers.filter((m) => placeOf.get(m as SmallMarker)?.category === c).length;
+            return n ? `${CATEGORIES[c].label} ${n}` : '';
+          })
+            .filter(Boolean)
+            .join(' · ');
           const el = document.createElement('div');
-          el.className = 'cluster';
-          el.setAttribute('aria-label', `장소 ${count}곳, 눌러서 펼치기`);
-          el.innerHTML = `<span class="cluster__flake">${AMBIENT_SVG.snow}</span><b>${count}</b>`;
-          return new markerLib.AdvancedMarkerElement({ position, content: el, zIndex: 20 });
+          el.className = `cluster${soloIcon ? ` cluster--solo dot--${soloIcon}` : ''}`;
+          el.style.setProperty('--size', `${bubbleSize(count)}px`);
+          // 여러 종류가 섞이므로 숫자만 둔다. 한 종류만 보는 중이면 그 아이콘을 같이 그린다
+          el.innerHTML = `${soloIcon ? `<i>${SMALL_SVG[soloIcon]}</i>` : ''}<b>${count}</b>`;
+          const tip = document.createElement('span');
+          tip.className = 'cluster__tip';
+          tip.textContent = parts;
+          el.append(tip);
+          const m = new markerLib.AdvancedMarkerElement({ position: cluster.position, content: el, zIndex: 20 });
+          m.setAttribute('aria-label', `장소 ${count}곳 (${parts}), 눌러서 펼치기`);
+          el.addEventListener('mouseenter', () => (m.zIndex = 450));
+          el.addEventListener('mouseleave', () => (m.zIndex = 20));
+          return m;
         },
       },
     });
+    const onClustered = google.maps.event.addListener(clusterer, MarkerClustererEvents.CLUSTERING_END, followShift);
+    refreshRef.current = () => {
+      algorithm.invalidate();
+      clusterer.render();
+    };
 
     const mapClick = map.addListener('click', close);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isModalOpen() && close();
@@ -470,12 +603,14 @@ function AmbientLayer({ places, dismissKey }: { places: AmbientPlace[]; dismissK
     return () => {
       close();
       closeRef.current = () => {};
+      refreshRef.current = () => {};
+      onClustered.remove();
       mapClick.remove();
       window.removeEventListener('keydown', onKey);
       clusterer.clearMarkers();
       clusterer.setMap(null);
     };
-  }, [map, markerLib, places]);
+  }, [map, markerLib, places, soloIcon]);
 
   return null;
 }

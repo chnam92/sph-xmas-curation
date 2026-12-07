@@ -1,7 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { CONTACT_URL } from '../config';
 
-export function Intro({ count, leaving, onStart }: { count: number; leaving: boolean; onStart: () => void }) {
+interface IntroProps {
+  /** 큰 핀(SPH 추천) 개수와 지도에 보이는 전체 장소 수 */
+  count: number;
+  total: number;
+  leaving: boolean;
+  onStart: () => void;
+}
+
+export function Intro({ count, total, leaving, onStart }: IntroProps) {
   return (
     <div className={`intro${leaving ? ' is-leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="intro-title">
       <div className="intro__inner">
@@ -12,12 +20,14 @@ export function Intro({ count, leaving, onStart }: { count: number; leaving: boo
           크리스마스 가볼 만한 곳
         </h2>
         <p className="intro__lead">
-          SPH가 직접 고른 명소 {count}곳과, 연말 분위기가 흐르는 장소들을 한 장의 지도에 담았습니다.
+          SPH가 고른 {count}곳을 포함해, 크리스마스에 가볼 만한 식당과 카페, 볼거리 {total}곳을 한 장의 지도에
+          담았습니다.
         </p>
+        {/* 그림과 종류의 짝은 src/lib/pinRules.ts 의 CATEGORIES 와 맞춰 둔다 */}
         <ul className="intro__guide">
-          <li>큰 장식 마커를 누르면 큐레이션 이야기가 열려요</li>
-          <li>작은 눈꽃과 전구에 마우스를 올리면 불이 켜져요</li>
-          <li>아래 선물 상자를 열어 장소를 고르면 지도가 그곳으로 날아가요</li>
+          <li>큰 핀은 SPH가 소개하는 곳이에요. 누르면 이야기가 열려요</li>
+          <li>산타와 전구는 식당, 순록과 눈꽃은 카페, 트리와 별은 볼거리예요</li>
+          <li>종류 버튼으로 골라 보고, 아래 선물 상자에서 추천 장소로 날아가 보세요</li>
         </ul>
         <button type="button" className="btn btn--primary btn--lg" onClick={onStart} autoFocus>
           지도 둘러보기

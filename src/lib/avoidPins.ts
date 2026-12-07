@@ -1,0 +1,123 @@
+import { Cluster, SuperClusterAlgorithm, type AlgorithmInput, type AlgorithmOutput, type SuperClusterOptions } from '@googlemaps/markerclusterer';
+import { PIN_H, PIN_W, type PinSlot } from './pinLayout';
+import { fromPx, stepZoom, toPx } from './projection';
+
+type Marker = google.maps.marker.AdvancedMarkerElement;
+
+/** 작은 핀 한 변(px). CSS 의 .dot 과 같다 */
+const DOT = 28;
+/** 큰 핀 발끝과 그 아래로 비켜 놓은 작은 핀 사이 간격(px) */
+const FOOT_GAP = 3;
+
+/** 묶음 동그라미 크기(px): 장소가 많을수록 조금 커진다 */
+export const bubbleSize = (count: number) => (count >= 30 ? 46 : count >= 10 ? 40 : 34);
+
+/**
+ * 작은 핀 묶음 계산에 "큰 핀 자리 비키기" 를 더한 것.
+ * 큰 핀 그림에 가려질 작은 핀과 묶음은 그 핀 발밑으로 옮긴다.
+ * 하나면 그 핀을 그대로 옮기고, 둘 이상이면 발밑에 묶음 하나로 합친다.
+ */
+export class AvoidPinsAlgorithm extends SuperClusterAlgorithm {
+  /** 발밑으로 옮긴 낱개 핀과 옮긴 거리(px). 장소 카드도 같은 만큼 옮겨 그린다 */
+  readonly shifts = new Map<Marker, { x: number; y: number }>();
+  private key = '';
+  private rev = 0;
+  private result: Cluster[] = [];
+
+  constructor(
+    options: SuperClusterOptions,
+    /** 그 줌에서 큰 핀이 놓이는 자리 */
+    private readonly pinsAt: (zoom: number) => PinSlot[],
+  ) {
+    super(options);
+  }
+
+  /** 큰 핀 구성이 바뀌었을 때 부른다. 다음 계산에서 다시 비킨다 */
+  invalidate() {
+    this.rev++;
+  }
+
+  override calculate(input: AlgorithmInput): AlgorithmOutput {
+    const base = super.calculate(input);
+    const zoom = stepZoom(input.map.getZoom() ?? 0);
+    const key = `${zoom}/${this.rev}`;
+    if (!base.changed && key === this.key) return { clusters: this.result, changed: false };
+    this.key = key;
+    this.result = this.avoid(base.clusters, zoom);
+    return { clusters: this.result, changed: true };
+  }
+
+  private avoid(clusters: Cluster[], zoom: number) {
+    const boxes = this.pinsAt(zoom).map((pin) => {
+      const w = PIN_W * pin.scale;
+      const h = PIN_H * pin.scale;
+      // 그림 둘레의 투명한 여백만큼은 겹쳐도 가려지지 않는다
+      return { pin, left: pin.x - w / 2 + 8 * pin.scale, right: pin.x + w / 2 - 8 * pin.scale, top: pin.y - h + 6 * pin.scale, bottom: pin.y + 2 };
+    });
+
+    const out: Cluster[] = [];
+    const covered = new Map<PinSlot, { cluster: Cluster; x: number; y: number }[]>();
+    for (const cluster of clusters) {
+      const pos = cluster.position;
+      const p = toPx(pos.lat(), pos.lng(), zoom);
+      // 낱개 핀은 좌표 위에 서 있고, 묶음 동그라미는 좌표가 가운데다
+      const single = cluster.markers.length === 1;
+      const half = (single ? DOT : bubbleSize(cluster.markers.length)) / 2;
+      const top = single ? p.y - DOT : p.y - half;
+      const bottom = single ? p.y : p.y + half;
+      let best: PinSlot | null = null;
+      let bestDist = Infinity;
+      for (const box of boxes) {
+        if (p.x - half >= box.right || p.x + half <= box.left || top >= box.bottom || bottom <= box.top) continue;
+        const dist = Math.hypot(p.x - box.pin.x, p.y - box.pin.y);
+        if (dist < bestDist) {
+          best = box.pin;
+          bestDist = dist;
+        }
+      }
+      if (!best) {
+        out.push(cluster);
+        continue;
+      }
+      const list = covered.get(best);
+      if (list) list.push({ cluster, ...p });
+      else covered.set(best, [{ cluster, ...p }]);
+    }
+
+    /** 큰 핀 발밑(자리가 없으면 발 옆)에서 다른 큰 핀에 가려지지 않는 자리의 가운데 좌표 */
+    const footSpot = (pin: PinSlot, size: number) => {
+      const half = size / 2;
+      const side = (PIN_W * pin.scale) / 2 + half - 6 * pin.scale;
+      const spots = [
+        { x: pin.x, y: pin.y + FOOT_GAP + half },
+        { x: pin.x - side, y: pin.y - half },
+        { x: pin.x + side, y: pin.y - half },
+      ];
+      const free = spots.find((s) =>
+        boxes.every((b) => b.pin === pin || s.x - half >= b.right || s.x + half <= b.left || s.y - half >= b.bottom || s.y + half <= b.top),
+      );
+      return free ?? spots[0]!;
+    };
+
+    this.shifts.clear();
+    for (const [pin, list] of covered) {
+      const markers = list.flatMap((c) => c.cluster.markers) as Marker[];
+      const only = list[0];
+      if (markers.length === 1 && only && markers[0]) {
+        // 낱개 핀은 좌표 위에 서 있으므로 가운데가 좌표보다 반 칸 위다
+        const spot = footSpot(pin, DOT);
+        this.shifts.set(markers[0], { x: Math.round(spot.x - only.x), y: Math.round(spot.y + DOT / 2 - only.y) });
+        out.push(only.cluster);
+      } else {
+        const spot = footSpot(pin, bubbleSize(markers.length));
+        out.push(new Cluster({ markers, position: fromPx(spot.x, spot.y, zoom) }));
+      }
+    }
+
+    for (const marker of this.markers as Marker[]) {
+      const shift = this.shifts.get(marker);
+      (marker.content as HTMLElement).style.translate = shift ? `${shift.x}px ${shift.y}px` : '';
+    }
+    return out;
+  }
+}

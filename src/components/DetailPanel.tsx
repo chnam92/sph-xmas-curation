@@ -1,22 +1,17 @@
 import { useEffect, useRef } from 'react';
-import type { CuratedPlace } from '../types';
+import { bigArt, kindLabel, periodText, statusText } from '../lib/pinRules';
 import { isModalOpen } from '../lib/viewport';
+import type { MapPlace } from '../types';
 import { MarkerIcon } from './MarkerIcons';
 
 interface Props {
-  place: CuratedPlace | null;
+  place: MapPlace | null;
   open: boolean;
   onClose: () => void;
-  onShare: (place: CuratedPlace) => void;
+  onShare: (place: MapPlace) => void;
 }
 
-const INFO_LABELS: [keyof CuratedPlace['info'], string][] = [
-  ['address', '주소'],
-  ['period', '운영 기간'],
-  ['lightingHours', '점등 시간'],
-  ['fee', '입장료'],
-];
-
+/** 큰 핀을 눌렀을 때 열리는 이야기 패널 */
 export function DetailPanel({ place, open, onClose, onShare }: Props) {
   const ref = useRef<HTMLElement>(null);
 
@@ -41,8 +36,16 @@ export function DetailPanel({ place, open, onClose, onShare }: Props) {
     };
   }, [open]);
 
-  const images = place ? [...(place.images ?? [])] : [];
-  if (place && images.length === 0 && place.thumbnail) images.push(place.thumbnail);
+  const images = place?.images ?? [];
+  const status = place ? statusText(place) : '';
+  // 값이 있는 줄만 보여 준다
+  const info: [string, string][] = place
+    ? ([
+        ['주소', place.address ?? ''],
+        ['기간', periodText(place)],
+        ['안내', place.note ?? ''],
+      ] as [string, string][]).filter(([, v]) => v)
+    : [];
 
   return (
     <aside
@@ -69,34 +72,44 @@ export function DetailPanel({ place, open, onClose, onShare }: Props) {
               ))}
             </div>
           ) : (
-            <div className="detail__art" aria-hidden="true">
-              <MarkerIcon type={place.markerIconType} />
+            <div className={`detail__art${place.status === 'ended' ? ' is-ended' : ''}`} aria-hidden="true">
+              <MarkerIcon type={bigArt(place)} />
             </div>
           )}
 
           <div className="detail__body">
-            <p className="detail__cat">{place.category}</p>
+            <p className="detail__cat">
+              {kindLabel(place)} · {place.region}
+            </p>
             <h2 className="detail__name">{place.name}</h2>
-            <p className="detail__copy">{place.title}</p>
-            <div className="detail__desc">
-              {place.description.split('\n').filter(Boolean).map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
-            </div>
+            {status && <p className={`detail__status is-${place.status}`}>{status}</p>}
+            {place.title && <p className="detail__copy">{place.title}</p>}
+            {place.story && (
+              <div className="detail__desc">
+                {place.story.split('\n').filter(Boolean).map((para, i) => (
+                  <p key={i}>{para}</p>
+                ))}
+              </div>
+            )}
 
-            <dl className="detail__info">
-              {INFO_LABELS.filter(([k]) => place.info[k]).map(([k, label]) => (
-                <div key={k}>
-                  <dt>{label}</dt>
-                  <dd>{place.info[k]}</dd>
-                </div>
-              ))}
-            </dl>
+            {info.length > 0 && (
+              <dl className="detail__info">
+                {info.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
 
             <div className="detail__actions">
               <a
                 className="btn btn--primary"
-                href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`}
+                href={
+                  `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}` +
+                  (place.placeId ? `&destination_place_id=${encodeURIComponent(place.placeId)}` : '')
+                }
                 target="_blank"
                 rel="noreferrer"
               >
