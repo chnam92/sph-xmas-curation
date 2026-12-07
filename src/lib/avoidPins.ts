@@ -7,7 +7,7 @@ import { fromPx, stepZoom, toPx } from './projection';
 type Marker = google.maps.marker.AdvancedMarkerElement;
 
 /** 작은 핀 한 변(px). CSS 의 .dot 과 같다 */
-const DOT = 28;
+const DOT = 30;
 /** 큰 핀 발끝과 그 아래로 비켜 놓은 작은 핀 사이 간격(px) */
 const FOOT_GAP = 3;
 

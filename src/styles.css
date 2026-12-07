@@ -584,8 +584,8 @@ gmp-advanced-marker .pin {
 /* ───────── 서브 마커 ───────── */
 .dot {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   cursor: pointer;
   /* 큰 핀에 가려질 때 그 발밑으로 옮기는 이동 */
   transition: translate 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
@@ -600,34 +600,101 @@ gmp-advanced-marker .pin {
 
 /* 종류마다 아이콘 색을 하나로 정한다: 전구(식당) 빨강, 눈꽃(카페) 흰색, 별(볼거리) 금색 */
 .dot--bulb {
-  color: #ff7377;
+  color: #ff6b6f;
 }
 .dot--snow {
   color: #fff;
 }
 .dot--star {
-  color: #ffd166;
+  color: #ffd35c;
 }
 
-/* 흰 지도 위에서 보이도록 아이콘을 짙은 초록 원 배지 위에 올린다 */
+/* 짙은 초록 장식 볼: 위쪽이 살짝 밝고 크림색 테두리를 두른다. 바탕은 모든 종류가 같다 */
 .dot__icon {
+  position: relative;
   display: block;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 4px;
+  padding: 4.5px;
   border-radius: 50%;
-  background: rgba(30, 91, 63, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 2px 6px rgba(var(--shadow), 0.17);
+  background: radial-gradient(circle at 34% 26%, #2d7c56 0%, #1e5b3f 52%, #184b34 100%);
+  border: 1.5px solid var(--paper);
+  box-shadow: 0 2px 6px rgba(var(--shadow), 0.3);
   transition: filter 0.2s, border-color 0.2s;
 }
 
+/* 아이콘 뒤의 불빛. 아이콘 색으로 번졌다 잦아든다 */
+.dot__icon::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0%, transparent 68%);
+  opacity: 0.3;
+  animation: dot-glow 2.4s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+
 .dot__icon svg {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  animation: dim-twinkle 3.6s ease-in-out infinite;
+  overflow: visible;
+}
+
+/* 눈꽃: 천천히 돌고, 공 안에 눈이 조금 내린다 (스노볼).
+   작은 흰 점 다섯 개를 배경 무늬로 깔고 아래로 흘린다. 무늬 한 칸이 공 안쪽 크기와 같아서 끊김 없이 되풀이된다 */
+.dot--snow .dot__icon::before {
+  --fall: 25px; /* 공 안쪽 크기: 30px - 테두리 3px - 안쪽 여백 2px */
+  opacity: 1;
+  background-image:
+    radial-gradient(circle at 20% 14%, rgba(255, 255, 255, 0.95) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 80% 34%, rgba(255, 255, 255, 0.85) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 12% 66%, rgba(255, 255, 255, 0.8) 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 60% 6%, rgba(255, 255, 255, 0.7) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 86% 84%, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px);
+  background-size: var(--fall) var(--fall);
+  animation: dot-snowfall 3.8s linear infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.dot--snow .dot__icon svg {
+  animation: dot-drift 14s linear infinite;
+  animation-delay: var(--d, 0s);
+}
+
+/* 별: 커졌다 작아지면서 한가운데에 섬광이 스치고, 옆의 반짝이가 번갈아 뜬다 */
+.dot__icon .ic-star,
+.dot__icon .ic-flare,
+.dot__icon .ic-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dot--star .dot__icon .ic-star {
+  animation: dot-twinkle 2.4s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.dot--star .dot__icon .ic-flare {
+  animation: dot-flare 2.4s ease-out infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.dot--star .dot__icon .ic-glint {
+  animation: dot-glint 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--d, 0s) + 0.25s);
+}
+
+.dot--star .dot__icon .ic-glint--b {
+  animation-delay: calc(var(--d, 0s) + 1.3s);
+}
+
+/* 전구: 가운데가 밝아졌다 어두워진다 */
+.dot--bulb .dot__icon .ic-core {
+  animation: dot-lit 2.4s ease-in-out infinite;
   animation-delay: var(--d, 0s);
 }
 
@@ -1766,9 +1833,36 @@ gmp-advanced-marker .pin {
   0%, 100% { opacity: 0.45; transform: scale(0.86); }
   50% { opacity: 1; transform: scale(1.08); }
 }
-@keyframes dim-twinkle {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+/* 작은 핀의 움직임 */
+@keyframes dot-glow {
+  0%, 100% { opacity: 0.14; }
+  50% { opacity: 0.6; }
+}
+@keyframes dot-lit {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 0.85; }
+}
+@keyframes dot-twinkle {
+  0%, 100% { transform: scale(0.88); }
+  45% { transform: scale(1.1); }
+  60% { transform: scale(1); }
+}
+@keyframes dot-flare {
+  0%, 30% { transform: scale(0.2) rotate(0deg); opacity: 0; }
+  45% { transform: scale(1) rotate(0deg); opacity: 0.95; }
+  62% { transform: scale(0.55) rotate(45deg); opacity: 0; }
+  100% { transform: scale(0.2) rotate(45deg); opacity: 0; }
+}
+@keyframes dot-glint {
+  0%, 100% { transform: scale(0.35) rotate(0deg); opacity: 0.25; }
+  50% { transform: scale(1.1) rotate(45deg); opacity: 1; }
+}
+@keyframes dot-drift {
+  to { transform: rotate(360deg); }
+}
+/* 앞의 세 점은 한 칸, 뒤의 두 점은 두 칸을 내려가서 빠르기가 서로 다르다 */
+@keyframes dot-snowfall {
+  to { background-position: 0 25px, 0 25px, 0 25px, 0 50px, 0 50px; }
 }
 @keyframes spark {
   0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }

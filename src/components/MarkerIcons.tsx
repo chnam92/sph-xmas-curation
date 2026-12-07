@@ -19,14 +19,51 @@ export function MarkerIcon({ type }: { type: BigArt }) {
   );
 }
 
+const round = (n: number) => +n.toFixed(2);
+
+/** 눈꽃: 여섯 팔이 모두 같은 모양이 되게 각도를 돌려 가며 그린다 */
+function snowSvg() {
+  const d: string[] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = ((k * 60 - 90) * Math.PI) / 180;
+    const at = (r: number) => [round(12 + r * Math.cos(a)), round(12 + r * Math.sin(a))];
+    const base = at(5.5);
+    // 팔 중간에서 바깥쪽으로 벌어지는 잔가지 한 쌍
+    const twig = (turn: number) => [round(base[0]! + 3.2 * Math.cos(a + turn)), round(base[1]! + 3.2 * Math.sin(a + turn))];
+    d.push(`M12 12L${at(9.6)}`, `M${twig(0.92)}L${base}L${twig(-0.92)}`);
+  }
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d.join('')}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`;
+}
+
+/** 네 갈래 반짝이 */
+const glint = (cx: number, cy: number, r: number) =>
+  `M${cx} ${round(cy - r)}Q${cx} ${cy} ${round(cx + r)} ${cy}Q${cx} ${cy} ${cx} ${round(cy + r)}Q${cx} ${cy} ${round(cx - r)} ${cy}Q${cx} ${cy} ${cx} ${round(cy - r)}Z`;
+
+/** 별: 통통한 오각 별, 한가운데를 가르는 섬광(ic-flare), 옆에 뜨는 반짝이 두 개(ic-glint) */
+function starSvg() {
+  const cx = 11.4;
+  const cy = 13;
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const a = ((i * 36 - 90) * Math.PI) / 180;
+    const r = i % 2 ? 4 : 8.4;
+    return `${round(cx + r * Math.cos(a))} ${round(cy + r * Math.sin(a))}`;
+  });
+  // 섬광은 지도 위 작은 핀에서만 움직임으로 보인다. 범례처럼 멈춰 있는 곳에서는 숨겨 둔다
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-star" d="M${points.join('L')}Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path class="ic-flare" d="${glint(cx, cy, 11.5)}" fill="#fff" opacity="0"/><path class="ic-glint ic-glint--a" d="${glint(19.4, 5.2, 4.3)}" fill="#fff"/><path class="ic-glint ic-glint--b" d="${glint(4.3, 19.6, 2.8)}" fill="#fff"/></svg>`;
+}
+
+/** 전구: 살짝 기울인 트리 전구. 가운데(ic-core)가 밝아졌다 어두워진다 */
+const bulbSvg = () =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-18 12 12)"><rect x="9.2" y="1.4" width="5.6" height="4.6" rx="1.2" fill="#f3dc9a"/><path d="M9.2 3.6h5.6" stroke="#c9a54a" stroke-width=".9"/><path d="M12 5.4c4.7 0 6.9 4 6.9 7.6 0 4.8-3.6 9.6-6.9 9.6s-6.9-4.8-6.9-9.6c0-3.6 2.2-7.6 6.9-7.6z" fill="currentColor"/><ellipse class="ic-core" cx="12.4" cy="14.4" rx="3.5" ry="4.6" fill="#ffe2cf" opacity=".5"/><ellipse cx="8.9" cy="11" rx="1.4" ry="2.7" fill="#fff" opacity=".7" transform="rotate(14 8.9 11)"/></g></svg>`;
+
 /**
  * 작은 핀 아이콘 (AdvancedMarkerElement 에 직접 넣는 DOM 용 SVG 문자열).
- * 28px 동그라미 안에서도 읽히게 굵게 그렸다. 색은 CSS(.dot--bulb 등)에서 종류마다 하나로 정한다.
+ * 색은 CSS(.dot--bulb 등)에서 종류마다 하나로 정하고, 움직임(반짝임, 불빛, 회전)도 CSS 에서 준다.
  */
 export const SMALL_SVG: Record<SmallIcon, string> = {
-  bulb: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="1.2" width="6" height="4.6" rx="1.2" fill="#dfe8dc"/><path d="M12 5.2c4.9 0 7.4 4 7.4 8 0 5-3.5 9.4-7.4 9.4S4.6 18.2 4.6 13.2c0-4 2.5-8 7.4-8z" fill="currentColor"/><ellipse cx="9.2" cy="11.6" rx="1.7" ry="3" fill="#fff" opacity=".5"/></svg>`,
-  snow: `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="2.3" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M12 6l-2.4-2.2M12 6l2.4-2.2M12 18l-2.4 2.2M12 18l2.4 2.2"/></g></svg>`,
-  star: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.5-6.5 3.5 1.3-7.2-5.2-5 7.2-1z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>`,
+  bulb: bulbSvg(),
+  snow: snowSvg(),
+  star: starSvg(),
 };
 
 /** 작은 핀 아이콘 (React 용: 종류 버튼, 범례) */
