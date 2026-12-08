@@ -96,12 +96,30 @@ export function layoutBigPins(places: MapPlace[], zoom: number): PinSlot[] {
       bodies.push({ place: first.place, order: first.order, ox: first.x, oy: first.y, bx: cx, by: cy, x: cx, y: cy, stack: group.map((g) => g.place) });
       continue;
     }
-    // row: 북쪽에 있는 곳부터 윗줄에, 줄 안에서는 서쪽부터 왼쪽에 세운다. 한 줄에 rowMax 개까지
+    // row: 같은 그림이 붙어 서지 않게 섞어서 세운다.
+    // 그림별로 나눈 다음 하나씩 돌아가며 뽑아 한 줄에 rowMax 개씩 채우고, 줄마다 한 칸씩 밀어 위아래도 엇갈리게 한다
     const rowId = ++rowSeq;
     const perRow = Math.max(1, PINS.stack.rowMax);
-    const byNorth = [...group].sort((a, b) => a.y - b.y);
+    const byArt = new Map<string, typeof group>();
+    for (const g of [...group].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const list = byArt.get(bigArt(g.place));
+      if (list) list.push(g);
+      else byArt.set(bigArt(g.place), [g]);
+    }
+    const queues = [...byArt.values()].sort((a, b) => b.length - a.length);
+    const mixed: typeof group = [];
+    while (mixed.length < group.length) {
+      for (const q of queues) {
+        const next = q.shift();
+        if (next) mixed.push(next);
+      }
+    }
     const rows: (typeof group)[] = [];
-    for (let i = 0; i < byNorth.length; i += perRow) rows.push(byNorth.slice(i, i + perRow).sort((a, b) => a.x - b.x));
+    for (let i = 0; i < mixed.length; i += perRow) {
+      const row = mixed.slice(i, i + perRow);
+      const turn = rows.length % row.length;
+      rows.push([...row.slice(turn), ...row.slice(0, turn)]);
+    }
     const stepX = PIN_W * scale * rowGap;
     const stepY = PIN_H * scale * 0.82;
     for (const [r, row] of rows.entries()) {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { bigArt, kindLabel, periodText, statusText } from '../lib/pinRules';
 import { isModalOpen } from '../lib/viewport';
 import type { MapPlace } from '../types';
+import { GoogleInfo } from './GoogleInfo';
 import { MarkerIcon } from './MarkerIcons';
 
 interface Props {
@@ -91,6 +92,9 @@ export function DetailPanel({ place, open, onClose, onShare }: Props) {
                 ))}
               </div>
             )}
+
+            {/* 구글 장소 정보: 사진, 별점, 영업 여부. 패널이 열려 있을 때만 불러온다 */}
+            {open && place.placeId && <GoogleInfo placeId={place.placeId} />}
 
             {info.length > 0 && (
               <dl className="detail__info">

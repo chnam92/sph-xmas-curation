@@ -1555,6 +1555,38 @@ gmp-advanced-marker .pin {
   margin: 0 0 10px;
 }
 
+/* 큰 핀 패널 안의 구글 장소 정보 */
+.detail__google {
+  margin-top: 16px;
+  min-height: 120px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.detail__google.is-ready {
+  min-height: 0;
+}
+
+.detail__google gmp-place-details-compact {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  color-scheme: light;
+  --gmp-mat-color-surface: var(--paper);
+  --gmp-mat-color-on-surface: var(--ink);
+  --gmp-mat-color-on-surface-variant: var(--ink-soft);
+  --gmp-mat-color-primary: var(--pine);
+  --gmp-mat-color-positive: #1e7a4c;
+  --gmp-mat-color-negative: var(--berry);
+  --gmp-mat-color-secondary-container: var(--mint);
+  --gmp-mat-color-on-secondary-container: var(--ink);
+  --gmp-mat-color-outline-decorative: transparent;
+  --gmp-mat-font-family: 'Pretendard Variable', Pretendard, sans-serif;
+  --gmp-mat-font-body-small: 400 13px/1.45 'Pretendard Variable', Pretendard, sans-serif;
+}
+
 .detail__info {
   margin: 20px 0 0;
   border-top: 1px solid var(--line);
